@@ -7,6 +7,36 @@ grounded in the repository's own topology resource declarations
 
 ---
 
+## Client-facing summary (copy-paste)
+
+A tightened, customer-ready starting spec for the common case — a 20-seat room
+running **shared** ranges. The sizing rationale is in the sections below.
+
+> **Recommended starting configuration — CyberRange on-prem, 20-seat training room (shared-range model)**
+>
+> - **Hypervisor:** Proxmox VE (single node)
+> - **CPU:** 1× single-socket EPYC/Xeon, **32–48 physical cores** (≥12 DIMM slots to seat the RAM)
+> - **RAM:** **384 GB ECC**
+> - **Storage:** **2–4 TB NVMe, mirrored (ZFS RAID-1)** — golden templates + linked clones + snapshots
+> - **Network:** 10 GbE, VLAN-aware switch (per-range isolation)
+> - **Resilience:** redundant PSUs, UPS, off-box backup of templates
+> - **Also required (not hardware):** Windows licensing (KMS/MAK) for the Windows/AD VMs
+>
+> **Assumption:** supports several concurrent full ranges (Windows + Linux
+> targets) with trainees working in teams. For **20 fully-isolated simultaneous
+> ranges** (each its own Windows + AD), scale to **~1 TB RAM / 64–96 cores** — a
+> single large box or a 2–3 node Proxmox cluster.
+>
+> This is a validated **starting point**, not a guarantee; confirm final sizing
+> against the customer's exact concurrency and scenario mix. The platform ships a
+> conformance script that proves the host end-to-end before go-live.
+
+**Before sending, make the concurrency assumption explicit** — "20-seat room"
+read as "20 fully-isolated simultaneous ranges" would undersize this box by ~2.5×
+on RAM. The one-liner above handles it; keep it in.
+
+---
+
 ## 1. Can it all run "in Docker"? (the honest answer)
 
 | Target type | Native Docker on a Linux host? | What CyberRange uses |
