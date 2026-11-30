@@ -274,6 +274,19 @@ _M = [
      ["forged GOOSE trips for multiple IEDs", "bus voltage collapse", "loss of availability"],
      "Forged GOOSE trips opening multiple breakers collapse the bus - a protection-layer outage.",
      "forging GOOSE trips for multiple feeders to de-energize the bus"),
+    # --- IEC 61850 MMS substation modules (live protocol, Phase 1) ---
+    ("MMS-POLL", "MMS getNameList/Read of substation objects", ["T0801", "T0861"], "Collection",
+     ["IEC-61850 MMS over TPKT/COTP (port 102)", "getNameList enumeration", "Read of stVal"],
+     "MMS getNameList/Read from a non-client station maps the IED's objects and state.",
+     "enumerating an IEC-61850 IED over MMS (getNameList and Read)"),
+    ("MMS-OPERATE", "MMS Write a breaker control (Oper)", ["T0855", "T0831"], "Impair Process Control",
+     ["MMS Write to CO$Pos$Oper", "direct-operate control", "breaker state change"],
+     "An MMS Write to a control object's Oper attribute from a non-client station is the grid sabotage primitive.",
+     "issuing an IEC-61850 MMS Write to a breaker's Oper (direct-operate)"),
+    ("MMS-OUTAGE", "MMS open feeders to cause an outage", ["T0826", "T0814"], "Impact",
+     ["multiple MMS control Writes", "bus voltage collapse", "loss of availability"],
+     "Multiple MMS control Writes opening breakers collapse the bus - the CRASHOVERRIDE outage.",
+     "opening multiple feeder breakers over IEC-61850 MMS to de-energize the bus"),
 ]
 
 
@@ -388,6 +401,50 @@ GOOSE_SPECS = {
 }
 
 
+# Phase 1 (substation, IEC 61850 MMS): the client/server control stack over
+# TPKT/COTP. The attack is a real MMS Write to a breaker's Oper.ctlVal.
+MMS_SPECS = {
+    "MMS-POLL": {"source": "attacker", "breakers": 2, "domain": "SubstationIED",
+                 "ops": [{"fn": "get_name_list", "note": "MMS getNameList - enumerate the model"},
+                         {"fn": "read_status", "index": 0, "note": "MMS Read breaker status (stVal)"}]},
+    "MMS-OPERATE": {"source": "attacker", "breakers": 2, "domain": "SubstationIED",
+                    "ops": [{"fn": "read_status", "index": 0, "note": "read breaker 1 state"},
+                            {"fn": "operate", "index": 0, "control": "open", "note": "MMS Write Oper (direct-operate) open breaker 1"}]},
+    "MMS-OUTAGE": {"source": "attacker", "breakers": 2, "domain": "SubstationIED",
+                   "ops": [{"fn": "operate", "index": 0, "control": "open", "note": "open breaker 1"},
+                           {"fn": "operate", "index": 1, "control": "open", "note": "open breaker 2 (bus outage)"}]},
+}
+
+
+def _build_mms_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = MMS_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"target_host": "host", "target_port": "port", "domain": "string"},
+        "preconditions": ["Range READY", "IEC-61850 MMS controlled-station (IED) simulator up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated MMS IED is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "iec61850-mms",
+        "execution": {
+            "adapter": "mms-sim",
+            "breakers": spec["breakers"],
+            "domain": spec["domain"],
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
 def _build_goose_module(mid, name, techniques, tactic, telemetry, detection):
     spec = GOOSE_SPECS[mid]
     return {
@@ -484,6 +541,8 @@ def build_module(mid, name, techniques, tactic, telemetry, detection, narration)
         return _build_iec104_module(mid, name, techniques, tactic, telemetry, detection)
     if mid in GOOSE_SPECS:
         return _build_goose_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in MMS_SPECS:
+        return _build_mms_module(mid, name, techniques, tactic, telemetry, detection)
     narration_sh = (
         f"echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant';"
         f" echo '[ICS-SIM] tactic: {tactic}';"
@@ -872,6 +931,24 @@ _S = [
       ("What is the clearest sign of GOOSE spoofing?",
        ["A stNum jump / duplicate gocbRef from an unexpected publisher (MAC)", "A single heartbeat frame", "A TCP SYN"], 0,
        "Two publishers for one gocbRef, or an abnormal stNum jump, betrays the forged frame.")]),
+
+    ("POWER-IEC61850-MMS", "IEC-61850 MMS: command the breakers (live protocol)", "power", "advanced", "TOPO-ICS-POWER",
+     ["MMS-POLL", "MMS-OPERATE", "MMS-OUTAGE"],
+     "Enumerate the IED over MMS, then Write the breaker control objects (Oper) to open the feeders.",
+     "Detect MMS control Writes (to CO$Pos$Oper) from a non-client station and the breaker opens.",
+     "A focused, hands-on IEC-61850 MMS drill - the client/server companion to GOOSE and the protocol Industroyer "
+     "used to command breakers. Every step is a real MMS exchange over TPKT/COTP (port 102): the COTP handshake and "
+     "MMS initiate, getNameList/Read to map the IED, and a direct-operate Write to a breaker's Oper attribute that "
+     "opens the feeders and collapses the bus. The transport dissects as COTP/MMS in Wireshark.",
+     ["MMS is IEC-61850's client/server stack over TPKT/COTP; control is a Write to a control object's Oper attribute.",
+      "A direct-operate is an MMS Write with ctlVal to CO$Pos$Oper - the breaker command, and the sabotage primitive (T0855).",
+      "Command provenance is the tell: a control Write from a station that is not the SCADA client is the red flag."],
+     [("How is a breaker commanded over IEC-61850 MMS?",
+       ["An MMS Write to the control object's Oper attribute (ctlVal)", "A getNameList request", "A GOOSE heartbeat"], 0,
+       "Control is a Write to CO$Pos$Oper (direct-operate), or Select-before-Operate via SBOw then Oper."),
+      ("What is the clearest MMS red flag?",
+       ["A control Write (to Oper) from a non-client station", "A Read of stVal", "The COTP handshake"], 0,
+       "Control provenance - a Write to a control object from an unexpected station - is the OT tell.")]),
 
     ("MFG-SUPPLY-PIVOT", "Engineering workstation to controller program download", "manufacturing", "intermediate", "TOPO-ICS-MFG",
      ["IA-001", "EXE-001", "PE-001", "LM-002", "IPC-004"],

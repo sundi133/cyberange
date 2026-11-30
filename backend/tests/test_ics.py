@@ -62,11 +62,13 @@ class IcsModulesTest(unittest.TestCase):
         # Every module is runnable via a narrated docker simulation or (Phase 1)
         # a live protocol exchange (Modbus/TCP or DNP3/TCP) with declared ops.
         live_protocols = {"modbus-sim": "modbus/tcp", "dnp3-sim": "dnp3/tcp",
-                          "iec104-sim": "iec104/tcp", "goose-sim": "iec61850-goose"}
+                          "iec104-sim": "iec104/tcp", "goose-sim": "iec61850-goose",
+                          "mms-sim": "iec61850-mms"}
         for m in self.mods:
             ex = m.get("execution", {})
             adapter = ex.get("adapter")
-            self.assertIn(adapter, ("docker", "modbus-sim", "dnp3-sim", "iec104-sim", "goose-sim"), m["id"])
+            self.assertIn(adapter, ("docker", "modbus-sim", "dnp3-sim", "iec104-sim",
+                                    "goose-sim", "mms-sim"), m["id"])
             if adapter == "docker":
                 self.assertIn("ICS-SIM", " ".join(ex.get("cmd", [])), m["id"])
             else:
@@ -76,12 +78,14 @@ class IcsModulesTest(unittest.TestCase):
     def test_live_protocol_modules_present(self):
         # Phase 1 upgraded the protocol-expressible techniques to real frames.
         by = lambda a: [m for m in self.mods if m.get("execution", {}).get("adapter") == a]
-        modbus, dnp3, iec104, goose = by("modbus-sim"), by("dnp3-sim"), by("iec104-sim"), by("goose-sim")
+        modbus, dnp3, iec104 = by("modbus-sim"), by("dnp3-sim"), by("iec104-sim")
+        goose, mms = by("goose-sim"), by("mms-sim")
         self.assertGreaterEqual(len(modbus), 6)
         self.assertGreaterEqual(len(dnp3), 4)     # substation DNP3
         self.assertGreaterEqual(len(iec104), 3)   # substation IEC-104
         self.assertGreaterEqual(len(goose), 3)    # substation IEC-61850 GOOSE
-        tids = {t for m in (modbus + dnp3 + iec104 + goose) for t in m["technique_ids"]}
+        self.assertGreaterEqual(len(mms), 3)      # substation IEC-61850 MMS
+        tids = {t for m in (modbus + dnp3 + iec104 + goose + mms) for t in m["technique_ids"]}
         self.assertIn("T0855", tids)   # unauthorized command message, live
 
     def test_crashoverride_scenario_uses_live_dnp3(self):

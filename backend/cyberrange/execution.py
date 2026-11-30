@@ -33,6 +33,7 @@ from datetime import datetime, timezone
 from .otsim import dnp3 as _dnp3
 from .otsim import goose as _goose
 from .otsim import iec104 as _iec104
+from .otsim import mms as _mms
 from .otsim import modbus as _modbus
 from .otsim import pcap as _pcap
 
@@ -743,10 +744,118 @@ class Goose61850SimAdapter:
         )
 
 
+class MmsSimAdapter:
+    """Run an OT module as a REAL IEC 61850 MMS (ISO 9506) exchange over
+    TPKT/COTP - the client/server control stack, and the IEC-61850 protocol
+    CRASHOVERRIDE used to command breakers. The module's ops become real MMS
+    service PDUs (getNameList, Read, and a **Write to a breaker's `Oper.ctlVal`**
+    = direct-operate). A control Write opening a breaker de-energizes the line
+    (loss of availability). Captured to a Wireshark-openable pcap on port 102.
+
+        {"adapter": "mms-sim", "breakers": 2, "domain": "SubstationIED",
+         "source": "attacker",
+         "ops": [{"fn": "get_name_list"},
+                 {"fn": "operate", "index": 0, "control": "open"}]}
+    """
+
+    real = True
+    _CONTROL_FNS = {"operate"}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("client", "control-center", "scada", "operator")
+        domain = spec.get("domain", "SubstationIED")
+        ied = _mms.SubstationIED(breakers=int(spec.get("breakers", 2)), domain=domain)
+        srv = _mms.MmsServer(ied)
+        host, port = srv.start()
+        baseline = ied.snapshot()
+        records: list[dict] = []
+        did_control = False
+        try:
+            client = _mms.MmsClient(host, port, domain=domain)
+            with client:
+                for op in ops:
+                    fn = op.get("fn")
+                    note = op.get("note", "")
+                    try:
+                        if fn == "get_name_list":
+                            res = client.get_name_list()
+                        elif fn == "read_status":
+                            res = client.read_status(int(op.get("index", 0)))
+                        elif fn == "operate":
+                            opening = (op.get("control") or "open").lower() == "open"
+                            res = client.operate(int(op.get("index", 0)), close=not opening)
+                            did_control = True
+                        else:
+                            raise ExecutionError(f"unknown mms op: {fn}")
+                    except _mms.MmsError as exc:
+                        raise ExecutionError(f"mms op {fn} failed: {exc}")
+                    rp = res.get("response") or {}
+                    records.append({
+                        "kind": "ot-protocol", "technique_id": None,
+                        "payload": {"real": True, "protocol": "iec61850-mms", "function": fn,
+                                    "index": op.get("index"), "control": op.get("control"),
+                                    "service": hex(rp.get("service")) if rp.get("service") else None,
+                                    "request_hex": res.get("request_hex"),
+                                    "response_hex": res.get("response_hex"), "note": note},
+                    })
+            frames = client.frames
+        finally:
+            srv.stop()
+        final = ied.snapshot()
+
+        for tech in module.get("technique_ids", []):
+            records.append({
+                "kind": "ttp-exec", "technique_id": tech,
+                "payload": {"real": True, "adapter": "mms-sim", "protocol": "iec61850-mms",
+                            "module": module["id"], "source": source,
+                            "ops": len(ops), "frames": len(frames)},
+            })
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final
+                  if baseline.get(k) != final.get(k)}
+        records.append({
+            "kind": "ot-process-state", "technique_id": None,
+            "payload": {"real": True, "baseline": baseline, "final": final,
+                        "changed": deltas, "alarm": bool(final.get("loss_of_availability"))},
+        })
+        if did_control and not authorized:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0855",
+                "payload": {"real": True, "severity": "high",
+                            "signal": "unauthorized MMS control Write (Oper) from a non-client station",
+                            "source": source, "writes": ied.writes_summary()},
+            })
+        elif not authorized and ops:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0801",
+                "payload": {"real": True, "severity": "medium",
+                            "signal": "MMS getNameList/Read of substation objects from a non-client station",
+                            "source": source},
+            })
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_mms.MMS_PORT)
+            records.append({
+                "kind": "ot-capture", "technique_id": None,
+                "payload": {"real": True, "format": "pcap", "protocol": "iec61850-mms",
+                            "frames": len(frames), "filename": f"{module['id']}.pcap",
+                            "pcap_b64": base64.b64encode(cap).decode()},
+            })
+
+        outcome = "line de-energized (outage)" if final.get("loss_of_availability") else "energized"
+        return ExecutionResult(
+            real=True, records=records,
+            summary={"real": True, "adapter": "mms-sim", "protocol": "iec61850-mms",
+                     "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                     "process_outcome": outcome, "changed": deltas},
+        )
+
+
 def select_adapter(module: dict, *, docker_ok: bool | None = None):
     """Pick the real Docker adapter when the module opts in and Docker is up; the
-    real Modbus/DNP3/IEC-104/IEC-61850 simulators for OT modules (no Docker
-    needed); otherwise fall back to simulation."""
+    real Modbus/DNP3/IEC-104/IEC-61850 (GOOSE + MMS) simulators for OT modules (no
+    Docker needed); otherwise fall back to simulation."""
     spec = module.get("execution") or {}
     if spec.get("adapter") == "modbus-sim":
         return ModbusSimAdapter()
@@ -756,6 +865,8 @@ def select_adapter(module: dict, *, docker_ok: bool | None = None):
         return Iec104SimAdapter()
     if spec.get("adapter") == "goose-sim":
         return Goose61850SimAdapter()
+    if spec.get("adapter") == "mms-sim":
+        return MmsSimAdapter()
     if spec.get("adapter") == "docker":
         if docker_ok is None:
             docker_ok = docker_available()

@@ -2073,6 +2073,122 @@
   }
  },
  {
+  "id": "CR-ICS-S-POWER-IEC61850-MMS",
+  "name": "IEC-61850 MMS: command the breakers (live protocol)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Enumerate the IED over MMS, then Write the breaker control objects (Oper) to open the feeders.  Blue: Detect MMS control Writes (to CO$Pos$Oper) from a non-client station and the breaker opens.",
+  "technique_ids": [
+   "T0801",
+   "T0861",
+   "T0855",
+   "T0831",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-MMS-POLL",
+   "CR-ICS-MMS-OPERATE",
+   "CR-ICS-MMS-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Enumerate the IED over MMS, then Write the breaker control objects (Oper) to open the feeders.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect MMS control Writes (to CO$Pos$Oper) from a non-client station and the breaker opens.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "A focused, hands-on IEC-61850 MMS drill - the client/server companion to GOOSE and the protocol Industroyer used to command breakers. Every step is a real MMS exchange over TPKT/COTP (port 102): the COTP handshake and MMS initiate, getNameList/Read to map the IED, and a direct-operate Write to a breaker's Oper attribute that opens the feeders and collapses the bus. The transport dissects as COTP/MMS in Wireshark.",
+   "concepts": [
+    "MMS is IEC-61850's client/server stack over TPKT/COTP; control is a Write to a control object's Oper attribute.",
+    "A direct-operate is an MMS Write with ctlVal to CO$Pos$Oper - the breaker command, and the sabotage primitive (T0855).",
+    "Command provenance is the tell: a control Write from a station that is not the SCADA client is the red flag."
+   ],
+   "steps": [
+    {
+     "title": "MMS getNameList/Read of substation objects",
+     "module_id": "CR-ICS-MMS-POLL",
+     "instructions": "Run the simulated step: enumerating an IEC-61850 IED over MMS (getNameList and Read).",
+     "observe": "Expected telemetry: IEC-61850 MMS over TPKT/COTP (port 102); getNameList enumeration; Read of stVal."
+    },
+    {
+     "title": "MMS Write a breaker control (Oper)",
+     "module_id": "CR-ICS-MMS-OPERATE",
+     "instructions": "Run the simulated step: issuing an IEC-61850 MMS Write to a breaker's Oper (direct-operate).",
+     "observe": "Expected telemetry: MMS Write to CO$Pos$Oper; direct-operate control; breaker state change."
+    },
+    {
+     "title": "MMS open feeders to cause an outage",
+     "module_id": "CR-ICS-MMS-OUTAGE",
+     "instructions": "Run the simulated step: opening multiple feeder breakers over IEC-61850 MMS to de-energize the bus.",
+     "observe": "Expected telemetry: multiple MMS control Writes; bus voltage collapse; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "How is a breaker commanded over IEC-61850 MMS?",
+     "options": [
+      "An MMS Write to the control object's Oper attribute (ctlVal)",
+      "A getNameList request",
+      "A GOOSE heartbeat"
+     ],
+     "answer": 0,
+     "explain": "Control is a Write to CO$Pos$Oper (direct-operate), or Select-before-Operate via SBOw then Oper."
+    },
+    {
+     "q": "What is the clearest MMS red flag?",
+     "options": [
+      "A control Write (to Oper) from a non-client station",
+      "A Read of stVal",
+      "The COTP handshake"
+     ],
+     "answer": 0,
+     "explain": "Control provenance - a Write to a control object from an unexpected station - is the OT tell."
+    }
+   ]
+  }
+ },
+ {
   "id": "CR-ICS-S-MFG-SUPPLY-PIVOT",
   "name": "Engineering workstation to controller program download",
   "version": "1.0.0",
