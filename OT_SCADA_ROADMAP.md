@@ -107,18 +107,35 @@ are genuine.
 - The remaining narration modules (phishing, firmware, impact) upgraded where a
   protocol exchange is meaningful.
 
-### Phase 2 — Virtual PLC tier & physical-PLC bridge (Committed)
-For customers who want hands-on controller realism:
+### Phase 2 — Virtual PLC tier & physical-PLC bridge
+For customers who want hands-on controller realism.
 
-- A **virtual-PLC provisioner** alongside the existing Docker/Proxmox tiers:
-  per-range soft PLCs with persistent ladder/structured-text logic, an HMI VM,
-  and a process-physics model (tank/level, breaker, batch) so manipulation has a
-  **visible physical consequence** on the HMI.
+**Shipped (GA — water/wastewater, v1):**
+- A **virtual-PLC provisioner** (`otsim/vplc.py`) alongside the Docker/Proxmox
+  tiers: a **persistent** per-range soft PLC that speaks live Modbus/TCP the whole
+  time the range is up and runs a **continuous physics loop** in the background
+  (the tank fills and drains on its own from the pump/valve/setpoint state). An
+  attacker's write **lands and stays**, the physics carry the process off-normal
+  over the next seconds, and the exercise **HMI readout** polls
+  `GET /api/ranges/{id}/process` and shows the tank level, pump/valve and alarms
+  moving in real time — a visible physical consequence, not a log line. A range
+  **reset** rolls the process back to a clean state; **destroy** tears the PLC
+  down. Off by default, enabled per deployment with `CR_VPLC_ENABLED`; still pure
+  standard library and loopback-only, no OT hardware. Covered end-to-end by
+  `backend/tests/test_vplc.py`.
+- Water/wastewater scenarios are tagged **`requires_ot_sim`** so the catalog
+  signals which ranges light up the live tier (and degrades gracefully — falling
+  back to the Phase-1 ephemeral sims — where it isn't enabled).
+
+**Remaining (Committed):**
+- Extend the live tier to the **substation and manufacturing** sectors (the
+  DNP3/IEC-104/IEC-61850/S7 engines already exist as Phase-1 ephemeral sims; this
+  makes them persistent with physics), and an **HMI VM** image beside the
+  in-app readout.
 - An optional **hardware bridge** so a customer's bench PLC (Siemens S7‑1200,
   Allen‑Bradley, Schneider) can be registered as a range target over an isolated
-  OT VLAN (the Proxmox tier already does VLAN-per-range).
-- Scenarios tagged `requires_ot_sim` / `requires_ot_hw` so the catalog degrades
-  gracefully where the tier isn't present.
+  OT VLAN (the Proxmox tier already does VLAN-per-range), with scenarios tagged
+  **`requires_ot_hw`**.
 
 ### Phase 3 — Defender tooling & OT IDS integration (Committed)
 Make the Blue side as real as the Red side:
@@ -144,12 +161,18 @@ Make the Blue side as real as the Red side:
 - **Do claim today:** 50+ scenarios across IT, OT and SCADA; full ATT&CK **for
   ICS** mapping; Purdue-model ranges; OT red/blue with detection and framework
   coverage reporting; safe to run with no OT hardware.
-- **Scope as Committed (phased):** live fieldbus protocol exchange, hands-on
-  virtual/physical PLCs with process physics, and OT‑IDS (Nozomi/Claroty/Dragos)
-  integration — Phases 1–3 above.
-- **Do not claim** hands-on PLC exploitation or physical-process emulation as GA.
-  It is credible and planned, not shipped.
+- **Also GA today:** live fieldbus protocol exchange (Modbus, DNP3, IEC‑104,
+  IEC‑61850 GOOSE + MMS, S7comm) and a **hands-on virtual-PLC tier with
+  continuous process physics and a live HMI** for the water/wastewater sector
+  (Phase 1 and Phase 2 v1 above).
+- **Scope as Committed (phased):** the virtual-PLC tier extended to the
+  substation/manufacturing sectors, a **physical** bench-PLC bridge, and OT‑IDS
+  (Nozomi/Claroty/Dragos) integration — the rest of Phases 2–3.
+- **Do not claim** hands-on PLC exploitation with physical-process emulation
+  outside the water/wastewater sector as GA, or any **physical** PLC bridge. Those
+  are credible and planned, not shipped.
 
 This keeps the proposal defensible: everything tagged GA is in the repository
-and tested (`backend/tests/test_ics.py`), and the phased items are scoped
-engineering, not marketing.
+and tested (`backend/tests/test_ics.py` for the pack and protocol engines,
+`backend/tests/test_vplc.py` for the virtual-PLC tier), and the phased items are
+scoped engineering, not marketing.

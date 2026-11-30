@@ -1,6 +1,7 @@
 "use strict";
 
 const state = { view: "catalog", exercise: null, range: null, competition: null };
+let hmiTimer = null;  // poll handle for the OT process (HMI) readout
 const session = { token: null, username: null, role: null, display: null, permissions: [] };
 
 const TOKEN_KEY = "cr_token";
@@ -469,6 +470,7 @@ async function startExercise(rid) {
 
 // ---------------- Exercise view ----------------
 async function viewExercise() {
+  if (hmiTimer) { clearInterval(hmiTimer); hmiTimer = null; }
   const m = $main();
   const exercises = await api("GET", "/exercises");
   if (!exercises.length) {
@@ -559,6 +561,7 @@ async function viewExercise() {
     <div class="split">
       <div>
         <div class="panel" id="ex-meta"></div>
+        <div id="hmi-readout"></div>
         ${panels.join("")}
       </div>
       <div>
@@ -582,6 +585,7 @@ async function viewExercise() {
   sel.onchange = () => { state.exercise = sel.value; viewExercise(); };
 
   const scenario = await loadExerciseMeta();
+  await initHmi();
   if (can("module:execute")) await loadModuleSelect(scenario);
   if (can("scoring:read")) await buildScorePanel();
   if (isBlue) { await initSocConsole(); } else { await loadTimeline(); }
@@ -929,6 +933,67 @@ async function loadExerciseMeta() {
       <dt>Objectives</dt><dd>${(scenario.objectives || []).map(o => `<span class="tag mode">${esc(o.role)} · ${o.points}pt</span>`).join(" ")}</dd>
     </div>`;
   return scenario;
+}
+
+// ---------------- OT process (HMI) readout --------------------------------
+// When the virtual-PLC tier is enabled (CR_VPLC_ENABLED) an ICS water range
+// runs a persistent soft PLC whose physics evolve in real time. This panel is
+// that range's HMI: it polls the live process state and shows the tank level,
+// pump/valve state and alarms updating on their own - so an attacker's write is
+// visible as a physical consequence, not just a log line. It renders nothing
+// (and does not poll) for ranges without a live process.
+async function initHmi() {
+  const box = document.getElementById("hmi-readout");
+  if (!box || !state.range) return;
+  async function tick() {
+    let p;
+    try { p = await api("GET", `/ranges/${state.range}/process`); }
+    catch { return; }
+    if (!p || !p.live) {
+      box.innerHTML = "";
+      if (hmiTimer) { clearInterval(hmiTimer); hmiTimer = null; }
+      return;
+    }
+    renderHmi(box, p);
+  }
+  await tick();
+  if (!hmiTimer) hmiTimer = setInterval(tick, 2500);
+}
+
+function renderHmi(box, p) {
+  const lvl = Math.max(0, Math.min(100, Number(p.tank_level_pct) || 0));
+  const sp = Number(p.level_setpoint_pct);
+  const alarm = p.high_level_alarm || p.low_level_alarm;
+  const barColor = alarm ? "var(--amber, #d97706)"
+    : lvl >= 85 ? "var(--amber, #d97706)" : "var(--green, #16a34a)";
+  const chip = (on, onTxt, offTxt) =>
+    `<span class="tag ${on ? "s0" : ""}" style="${on ? "" : "opacity:.6"}">${on ? onTxt : offTxt}</span>`;
+  const alarms = [];
+  if (p.high_level_alarm) alarms.push("HIGH LEVEL");
+  if (p.low_level_alarm) alarms.push("LOW LEVEL");
+  box.innerHTML = `
+    <div class="panel" style="${alarm ? "border-color:var(--amber,#d97706)" : ""}">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <div class="phead">🏭 Live process — HMI <span class="tag mode">${esc(p.sector || "ot")}</span></div>
+        <span class="faint mono" style="font-size:11px">${esc(p.protocol || "")} · ${esc(p.endpoint || "")}</span>
+      </div>
+      <div class="phelp">A real soft PLC is driving this process. Values update on their own; an unauthorized write shows up here as physical motion.</div>
+      <div style="margin:10px 0 4px;display:flex;justify-content:space-between;font-size:12px">
+        <span>Tank level</span>
+        <span class="mono"><strong>${lvl}%</strong>${Number.isFinite(sp) ? ` <span class="faint">/ sp ${sp}%</span>` : ""}</span>
+      </div>
+      <div style="position:relative;height:16px;border-radius:8px;background:var(--panel-2,#f1f5f9);overflow:hidden;border:1px solid var(--border,#e2e8f0)">
+        <div style="height:100%;width:${lvl}%;background:${barColor};transition:width .4s ease"></div>
+        ${Number.isFinite(sp) ? `<div style="position:absolute;top:0;bottom:0;left:${Math.max(0, Math.min(100, sp))}%;width:2px;background:var(--text,#334155);opacity:.5"></div>` : ""}
+      </div>
+      <div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">
+        ${chip(p.pump_run, "PUMP ON", "pump off")}
+        ${chip(p.discharge_valve, "VALVE OPEN", "valve shut")}
+        ${Number.isFinite(Number(p.pump_speed_pct)) ? `<span class="tag">speed ${Number(p.pump_speed_pct)}%</span>` : ""}
+        ${alarms.length ? `<span class="tag" style="background:var(--amber,#d97706);color:#fff">⚠ ${alarms.join(" · ")}</span>` : `<span class="tag s0">nominal</span>`}
+        ${Number.isFinite(Number(p.uptime_s)) ? `<span class="faint mono" style="font-size:11px;margin-left:auto">up ${Number(p.uptime_s)}s</span>` : ""}
+      </div>
+    </div>`;
 }
 
 async function loadModuleSelect(scenario) {
@@ -1929,6 +1994,7 @@ const VIEW_TITLES = {
 };
 
 function switchView(name) {
+  if (hmiTimer) { clearInterval(hmiTimer); hmiTimer = null; }
   state.view = name;
   document.querySelectorAll(".tab").forEach((t) =>
     t.classList.toggle("active", t.dataset.view === name));

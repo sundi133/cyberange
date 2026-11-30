@@ -207,7 +207,12 @@ DNP3, IEC‑104, IEC‑61850 (GOOSE + MMS) and S7comm** (real frames against a
 simulated PLC/outstation/IED with a process model — tank overflow; a
 DNP3/IEC‑104/MMS command or forged-GOOSE breaker trip → grid outage; an S7 PLC
 Stop → halted CPU — plus a Wireshark-openable pcap; `cyberrange/otsim/`, no Docker
-needed); the pack and its phased gap plan are in
+needed). For hands-on controller realism, an optional **virtual-PLC tier**
+(`CR_VPLC_ENABLED`, water/wastewater) gives each range a **persistent** soft PLC
+with a **continuous physics loop**: an attacker's Modbus write stays, the tank
+keeps evolving on its own, and the exercise **HMI readout** (`GET
+/api/ranges/{id}/process`) shows the level, pump/valve and alarms moving in real
+time — a range reset rolls it back. The pack and its phased gap plan are in
 [OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
 
 ## Roles & auth

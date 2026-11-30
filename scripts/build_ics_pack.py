@@ -1075,6 +1075,11 @@ def build_scenario(sid, name, sector, difficulty, topology, module_mids,
         "topology_id": topology,
         "sector": sector,
         "matrix": "ics",
+        # Sectors the Phase-2 virtual-PLC tier can host live (CR_VPLC_ENABLED).
+        # When the tier is on, these ranges get a persistent soft PLC whose
+        # physics evolve after an attacker's write; otherwise they fall back to
+        # the Phase-1 ephemeral sims. Harmless metadata when the tier is off.
+        "requires_ot_sim": sector in ("water", "wastewater"),
         "team_objective": f"{red_obj}  Blue: {blue_obj}",
         "technique_ids": techniques,
         "module_ids": module_ids,
