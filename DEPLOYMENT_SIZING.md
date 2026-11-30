@@ -181,98 +181,20 @@ hypervisor host (Section 3).
 > Prices above are approximate and change by region and over time; confirm with
 > the provider's pricing calculator before committing.
 
-## 6. Setup runbook (one box, Linux + Windows)
+## 6. Setup runbook
 
-Step by step, using the environment variables the Proxmox tier actually reads
-(`backend/cyberrange/provisioners/proxmox.py`). The tier is chosen by
-environment, not code: set `CR_PROXMOX_*` and the VM tier goes live; leave it
-unset and the control plane uses the container tier. `/api/health` reports which
-tier is live and why.
+The full step-by-step on-prem install — prepare the Proxmox host, create the API
+token, build the Linux + Windows + DC golden templates, deploy the control plane
+with the complete `CR_PROXMOX_*` environment, validate with the conformance
+script, day-2 operations, and troubleshooting — is a dedicated runbook:
 
-### 6.1 Prepare the host
-1. Install **Proxmox VE** on the server (Debian-based; the installer sets up
-   KVM + LXC).
-2. **VLAN-aware bridge** — the platform isolates each range on its own VLAN, so
-   `vmbr0` must be VLAN-aware. In `/etc/network/interfaces`:
-   ```
-   auto vmbr0
-   iface vmbr0 inet static
-       address  10.0.0.2/24
-       bridge-ports eno1
-       bridge-vlan-aware yes
-       bridge-vids 2-4094
-   ```
-   (The conformance script warns if the bridge is not VLAN-aware.)
-3. **Storage** — a ZFS pool or LVM-thin on NVMe, so clones are linked and
-   `reset` is a snapshot rollback.
+**→ [docs/ONPREM_RUNBOOK.md](docs/ONPREM_RUNBOOK.md)**
 
-### 6.2 Service account (API token)
-Create a least-privilege token the control plane uses:
-```
-pveum role add CyberRange -privs "VM.Allocate VM.Clone VM.Config.Disk \
-  VM.Config.Network VM.Config.Options VM.Monitor VM.PowerMgmt VM.Snapshot \
-  VM.GuestAgent.Audit VM.GuestAgent.Unrestricted Datastore.AllocateSpace Datastore.Audit"
-pveum user add svc@pve
-pveum aclmod / -user svc@pve -role CyberRange
-pveum user token add svc@pve cyberrange --privsep 0
-```
-Note the printed **token id** (`svc@pve!cyberrange`) and **secret**.
-
-### 6.3 Golden templates (Linux + Windows together)
-Build one of each, install `qemu-guest-agent` (the platform execs modules through
-it), then convert to a template and record the VMID:
-- **Linux victim** — Ubuntu/Debian + `qemu-guest-agent`. → VMID e.g. `9100`
-- **Windows endpoint** — Win10/11 + **VirtIO drivers** + the **guest agent**,
-  then **sysprep**/generalize. → VMID e.g. `9101`
-- **Domain controller** (optional) — Windows Server with **AD DS** + guest agent.
-  → VMID e.g. `9102`
-
-A range clones **both OSes** from these into one VLAN-isolated set — Windows VMs
-and the Linux target side by side.
-
-### 6.4 Deploy the control plane
-Run the app (container from the included `Dockerfile`, or `python3 -m cyberrange
-serve`), pointing it at Proxmox and the template VMIDs:
-```
-# identity / tier
-export CR_PROXMOX_HOST=https://pve.example:8006
-export CR_PROXMOX_TOKEN_ID='svc@pve!cyberrange'
-export CR_PROXMOX_TOKEN_SECRET='xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
-export CR_PROXMOX_NODE=pve1
-# templates (at least one; add Windows/DC for the full range)
-export CR_PROXMOX_TEMPLATE_VICTIM=9100
-export CR_PROXMOX_TEMPLATE_WINDOWS=9101
-export CR_PROXMOX_TEMPLATE_DC=9102
-# networking / placement (defaults shown)
-export CR_PROXMOX_BRIDGE=vmbr0
-export CR_PROXMOX_VLAN_BASE=1000
-export CR_PROXMOX_VMID_BASE=9000
-# app
-export CR_ADMIN_PASSWORD='<a strong value>'
-export DATABASE_URL='postgresql://cyberrange:...@db/cyberrange'   # Postgres for multi-user; omit for SQLite
-# optional SSO (see README): CR_OIDC_* or CR_SAML_*
-```
-For TLS on a self-signed Proxmox, set `CR_PROXMOX_VERIFY_TLS=0` (lab only), and
-for a non-default guest exec user set `CR_PROXMOX_GUEST_USER`.
-
-### 6.5 Validate before go-live
-```
-cd backend && python3 ../scripts/proxmox_conformance.py
-```
-It drives a throwaway range through the whole lifecycle on your host — preflight,
-clone, guest-agent exec, foothold persistence, snapshot reset, Windows + DC
-exec, teardown — and prints PASS / FAIL / SKIP per step. A clean run means the
-box is ready.
-
-### 6.6 First use
-Open the app, sign in as `admin` (the `CR_ADMIN_PASSWORD` you set), confirm
-`/api/health` shows `"tier": "proxmox"`, create instructor/trainee users in
-**Admin**, then launch a scenario from **Catalog** — it provisions a per-trainee
-range with the Windows and Linux targets on their own VLAN.
-
-> Linux-only labs and all the OT protocol attacks don't need the VM tier — they
-> run on the container tier / in the control plane. You only need the Proxmox
-> setup above for the real Windows/AD (and OT Windows HMI) targets.
+The short version: the tier is chosen by environment, not code — set
+`CR_PROXMOX_*` (host, token, node, and at least one template VMID) and the VM
+tier goes live; leave it unset and the control plane uses the container tier.
+`GET /api/health` reports which tier is live. Linux-only labs and all the OT
+protocol attacks need none of the VM setup.
 
 ## 7. Summary
 

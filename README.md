@@ -272,11 +272,14 @@ in CI-style tests; SQLite remains the default so nothing needs Postgres to run.
 
 ## On-prem sizing & cloud testing
 
-To run CyberRange on-premises with **real Linux and Windows targets** — how much
-hardware it takes, why Windows needs KVM VMs rather than containers, how an
-engineer builds it end-to-end, and how to **test it on a single cloud VM** (incl.
-the Google Cloud nested-virtualization requirement and rough costs) — see
-[DEPLOYMENT_SIZING.md](DEPLOYMENT_SIZING.md).
+To run CyberRange on-premises with **real Linux and Windows targets**:
+- **[docs/ONPREM_RUNBOOK.md](docs/ONPREM_RUNBOOK.md)** — the step-by-step install
+  runbook (Proxmox host, API token, Linux + Windows + DC templates, control-plane
+  env, validation, day-2 ops, troubleshooting).
+- **[DEPLOYMENT_SIZING.md](DEPLOYMENT_SIZING.md)** — how much hardware it takes
+  (one box vs a cluster, RAM sizing), why Windows needs KVM VMs rather than
+  containers, and how to **test it on a single cloud VM** (incl. the Google Cloud
+  nested-virtualization requirement and rough costs).
 
 ## Deploy to Railway
 
