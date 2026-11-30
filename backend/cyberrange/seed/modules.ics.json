@@ -2007,5 +2007,148 @@
    ]
   },
   "signed": true
+ },
+ {
+  "id": "CR-ICS-S7-READ",
+  "name": "S7 Read Var of PLC memory",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0801",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "rack_slot": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "Siemens S7 PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "S7comm over TPKT/COTP (port 102)",
+   "Read Var of outputs / data blocks",
+   "memory enumeration"
+  ],
+  "cleanup": "None required; simulated S7 PLC is ephemeral and reset per run.",
+  "detection_notes": "S7 Read Var from a non-engineering host enumerates the PLC's I/O and data blocks.",
+  "live_protocol": "s7comm",
+  "execution": {
+   "adapter": "s7-sim",
+   "outputs": 4,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read",
+     "note": "S7 Read Var of outputs"
+    },
+    {
+     "fn": "read",
+     "note": "S7 Read Var of a data block"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-S7-WRITE",
+  "name": "S7 Write Var to force a PLC output",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0836"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "rack_slot": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "Siemens S7 PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "S7 Write Var to Q / DB",
+   "forced output or setpoint change",
+   "actuator state change"
+  ],
+  "cleanup": "None required; simulated S7 PLC is ephemeral and reset per run.",
+  "detection_notes": "An S7 Write Var forcing an output or changing a setpoint from a non-engineering host manipulates the process.",
+  "live_protocol": "s7comm",
+  "execution": {
+   "adapter": "s7-sim",
+   "outputs": 4,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "write_output",
+     "value": 255,
+     "note": "force all PLC outputs on"
+    },
+    {
+     "fn": "write_setpoint",
+     "value": 99,
+     "note": "write an unsafe setpoint to DB1"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-S7-STOP",
+  "name": "S7 PLC Stop (halt the CPU)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0816",
+   "T0881"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "rack_slot": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "Siemens S7 PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "S7 PLC Stop (function 0x29)",
+   "CPU halt",
+   "process stop / loss of availability"
+  ],
+  "cleanup": "None required; simulated S7 PLC is ephemeral and reset per run.",
+  "detection_notes": "An S7 PLC Stop halts the CPU - a direct denial of control and availability.",
+  "live_protocol": "s7comm",
+  "execution": {
+   "adapter": "s7-sim",
+   "outputs": 4,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read",
+     "note": "read CPU state"
+    },
+    {
+     "fn": "plc_stop",
+     "note": "S7 PLC Stop - halt the CPU"
+    }
+   ]
+  },
+  "signed": true
  }
 ]

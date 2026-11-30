@@ -36,6 +36,7 @@ from .otsim import iec104 as _iec104
 from .otsim import mms as _mms
 from .otsim import modbus as _modbus
 from .otsim import pcap as _pcap
+from .otsim import s7 as _s7
 
 _MAX_OUTPUT_LINES = 200
 _MAX_STDERR_CHARS = 2000
@@ -852,10 +853,123 @@ class MmsSimAdapter:
         )
 
 
+class S7SimAdapter:
+    """Run an OT module as a REAL S7comm exchange against a simulated Siemens S7
+    PLC - the protocol Stuxnet targeted, for the manufacturing sector. The
+    module's ops become real S7 PDUs over TPKT/COTP (Setup Communication, Read
+    Var, Write Var, PLC Stop). A **Write Var** forcing a PLC output manipulates
+    control; a **PLC Stop** halts the CPU and the process (loss of availability).
+    Captured to a Wireshark-openable pcap on port 102.
+
+        {"adapter": "s7-sim", "outputs": 4, "source": "attacker",
+         "ops": [{"fn": "read"}, {"fn": "write_output", "value": 255},
+                 {"fn": "plc_stop"}]}
+    """
+
+    real = True
+    _CONTROL_FNS = {"write_output", "write_setpoint", "plc_stop"}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("engineering", "control-center", "operator", "tia")
+        cell = _s7.ManufacturingCell(outputs=int(spec.get("outputs", 4)))
+        srv = _s7.S7Server(cell)
+        host, port = srv.start()
+        baseline = cell.snapshot()
+        records: list[dict] = []
+        did_control = False
+        try:
+            client = _s7.S7Client(host, port)
+            with client:
+                for op in ops:
+                    fn = op.get("fn")
+                    note = op.get("note", "")
+                    try:
+                        if fn == "read":
+                            res = client.read_var()
+                        elif fn == "write_output":
+                            res = client.write_output(0, int(op.get("value", 0xFF)))
+                            did_control = True
+                        elif fn == "write_setpoint":
+                            res = client.write_setpoint(int(op.get("value", 0)))
+                            did_control = True
+                        elif fn == "plc_stop":
+                            res = client.plc_stop()
+                            did_control = True
+                        else:
+                            raise ExecutionError(f"unknown s7 op: {fn}")
+                    except _s7.S7Error as exc:
+                        raise ExecutionError(f"s7 op {fn} failed: {exc}")
+                    rp = res.get("response") or {}
+                    records.append({
+                        "kind": "ot-protocol", "technique_id": None,
+                        "payload": {"real": True, "protocol": "s7comm", "function": fn,
+                                    "value": op.get("value"), "rosctr": rp.get("rosctr"),
+                                    "request_hex": res.get("request_hex"),
+                                    "response_hex": res.get("response_hex"), "note": note},
+                    })
+            frames = client.frames
+        finally:
+            srv.stop()
+        final = cell.snapshot()
+
+        for tech in module.get("technique_ids", []):
+            records.append({
+                "kind": "ttp-exec", "technique_id": tech,
+                "payload": {"real": True, "adapter": "s7-sim", "protocol": "s7comm",
+                            "module": module["id"], "source": source,
+                            "ops": len(ops), "frames": len(frames)},
+            })
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final
+                  if baseline.get(k) != final.get(k)}
+        records.append({
+            "kind": "ot-process-state", "technique_id": None,
+            "payload": {"real": True, "baseline": baseline, "final": final,
+                        "changed": deltas, "alarm": bool(final.get("loss_of_availability"))},
+        })
+        if did_control and not authorized:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0855",
+                "payload": {"real": True, "severity": "high",
+                            "signal": "unauthorized S7 control (Write Var / PLC Stop) from a non-engineering host",
+                            "source": source, "writes": cell.writes_summary()},
+            })
+        elif not authorized and ops:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0801",
+                "payload": {"real": True, "severity": "medium",
+                            "signal": "S7 Read Var of PLC memory from a non-engineering host",
+                            "source": source},
+            })
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_s7.S7_PORT)
+            records.append({
+                "kind": "ot-capture", "technique_id": None,
+                "payload": {"real": True, "format": "pcap", "protocol": "s7comm",
+                            "frames": len(frames), "filename": f"{module['id']}.pcap",
+                            "pcap_b64": base64.b64encode(cap).decode()},
+            })
+
+        if final.get("process_halted"):
+            outcome = "process halted (PLC stopped)"
+        elif final.get("outputs_forced") or deltas.get("setpoint"):
+            outcome = "control manipulated"
+        else:
+            outcome = "running"
+        return ExecutionResult(
+            real=True, records=records,
+            summary={"real": True, "adapter": "s7-sim", "protocol": "s7comm",
+                     "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                     "process_outcome": outcome, "changed": deltas},
+        )
+
+
 def select_adapter(module: dict, *, docker_ok: bool | None = None):
     """Pick the real Docker adapter when the module opts in and Docker is up; the
-    real Modbus/DNP3/IEC-104/IEC-61850 (GOOSE + MMS) simulators for OT modules (no
-    Docker needed); otherwise fall back to simulation."""
+    real Modbus/DNP3/IEC-104/IEC-61850 (GOOSE + MMS)/S7 simulators for OT modules
+    (no Docker needed); otherwise fall back to simulation."""
     spec = module.get("execution") or {}
     if spec.get("adapter") == "modbus-sim":
         return ModbusSimAdapter()
@@ -867,6 +981,8 @@ def select_adapter(module: dict, *, docker_ok: bool | None = None):
         return Goose61850SimAdapter()
     if spec.get("adapter") == "mms-sim":
         return MmsSimAdapter()
+    if spec.get("adapter") == "s7-sim":
+        return S7SimAdapter()
     if spec.get("adapter") == "docker":
         if docker_ok is None:
             docker_ok = docker_available()

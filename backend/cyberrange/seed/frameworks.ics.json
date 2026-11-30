@@ -719,6 +719,24 @@
     "Industrial Control Systems Security"
    ]
   },
+  "T0881": {
+   "tactic": "Inhibit Response Function",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "RS.MI",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
   "T0882": {
    "tactic": "Impact",
    "matrix": "ics",

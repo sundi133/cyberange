@@ -197,17 +197,18 @@ make help             # list all targets
 | FR-14 APIs | `server.py` - REST endpoints for lifecycle, catalog, evidence, scoring |
 | §8 Safety | unsigned/prohibited modules blocked; S2 gated to instructor/admin |
 
-Seeded content: **54 scenarios** (36 IT + a 18-drill **OT/SCADA pack**),
-**298 signed behavior modules**, **123 ATT&CK techniques** across both the
+Seeded content: **55 scenarios** (36 IT + a 19-drill **OT/SCADA pack**),
+**301 signed behavior modules**, **123 ATT&CK techniques** across both the
 Enterprise and **ATT&CK for ICS** matrices, **55 detection rules**, and
 **5 topology templates** (including 3 Purdue-model OT ranges) - far exceeding
 the MVP scope in the spec (§10, which called for 7 scenarios and 24 modules).
 The OT/SCADA pack runs its protocol-expressible attacks as **live Modbus/TCP,
-DNP3, IEC‑104 and IEC‑61850 (GOOSE + MMS)** (real frames against a simulated
-PLC/outstation/IED with a process model — tank overflow; a DNP3/IEC‑104/MMS
-command or a forged-GOOSE breaker trip → grid outage — plus a Wireshark-openable
-pcap; `cyberrange/otsim/`, no Docker needed); the pack and its phased gap plan are
-in [OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
+DNP3, IEC‑104, IEC‑61850 (GOOSE + MMS) and S7comm** (real frames against a
+simulated PLC/outstation/IED with a process model — tank overflow; a
+DNP3/IEC‑104/MMS command or forged-GOOSE breaker trip → grid outage; an S7 PLC
+Stop → halted CPU — plus a Wireshark-openable pcap; `cyberrange/otsim/`, no Docker
+needed); the pack and its phased gap plan are in
+[OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
 
 ## Roles & auth
 

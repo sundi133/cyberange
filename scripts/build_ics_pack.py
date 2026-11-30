@@ -287,6 +287,19 @@ _M = [
      ["multiple MMS control Writes", "bus voltage collapse", "loss of availability"],
      "Multiple MMS control Writes opening breakers collapse the bus - the CRASHOVERRIDE outage.",
      "opening multiple feeder breakers over IEC-61850 MMS to de-energize the bus"),
+    # --- S7comm (Siemens) manufacturing modules (live protocol, Phase 1) ---
+    ("S7-READ", "S7 Read Var of PLC memory", ["T0801", "T0861"], "Collection",
+     ["S7comm over TPKT/COTP (port 102)", "Read Var of outputs / data blocks", "memory enumeration"],
+     "S7 Read Var from a non-engineering host enumerates the PLC's I/O and data blocks.",
+     "reading Siemens S7 PLC memory (Read Var) to enumerate the process"),
+    ("S7-WRITE", "S7 Write Var to force a PLC output", ["T0855", "T0836"], "Impair Process Control",
+     ["S7 Write Var to Q / DB", "forced output or setpoint change", "actuator state change"],
+     "An S7 Write Var forcing an output or changing a setpoint from a non-engineering host manipulates the process.",
+     "forcing a Siemens S7 PLC output / setpoint via Write Var"),
+    ("S7-STOP", "S7 PLC Stop (halt the CPU)", ["T0816", "T0881"], "Inhibit Response Function",
+     ["S7 PLC Stop (function 0x29)", "CPU halt", "process stop / loss of availability"],
+     "An S7 PLC Stop halts the CPU - a direct denial of control and availability.",
+     "sending a Siemens S7 PLC Stop to halt the CPU"),
 ]
 
 
@@ -416,6 +429,50 @@ MMS_SPECS = {
 }
 
 
+# Phase 1 (manufacturing, S7comm): the Siemens PLC protocol Stuxnet targeted.
+# Runs a real S7comm exchange over TPKT/COTP; the attacks are Write Var (force an
+# output / setpoint) and PLC Stop (halt the CPU).
+S7_SPECS = {
+    "S7-READ": {"source": "attacker", "outputs": 4,
+                "ops": [{"fn": "read", "note": "S7 Read Var of outputs"},
+                        {"fn": "read", "note": "S7 Read Var of a data block"}]},
+    "S7-WRITE": {"source": "attacker", "outputs": 4,
+                 "ops": [{"fn": "write_output", "value": 255, "note": "force all PLC outputs on"},
+                         {"fn": "write_setpoint", "value": 99, "note": "write an unsafe setpoint to DB1"}]},
+    "S7-STOP": {"source": "attacker", "outputs": 4,
+                "ops": [{"fn": "read", "note": "read CPU state"},
+                        {"fn": "plc_stop", "note": "S7 PLC Stop - halt the CPU"}]},
+}
+
+
+def _build_s7_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = S7_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"target_host": "host", "target_port": "port", "rack_slot": "string"},
+        "preconditions": ["Range READY", "Siemens S7 PLC simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated S7 PLC is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "s7comm",
+        "execution": {
+            "adapter": "s7-sim",
+            "outputs": spec["outputs"],
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
 def _build_mms_module(mid, name, techniques, tactic, telemetry, detection):
     spec = MMS_SPECS[mid]
     return {
@@ -543,6 +600,8 @@ def build_module(mid, name, techniques, tactic, telemetry, detection, narration)
         return _build_goose_module(mid, name, techniques, tactic, telemetry, detection)
     if mid in MMS_SPECS:
         return _build_mms_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in S7_SPECS:
+        return _build_s7_module(mid, name, techniques, tactic, telemetry, detection)
     narration_sh = (
         f"echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant';"
         f" echo '[ICS-SIM] tactic: {tactic}';"
@@ -949,6 +1008,24 @@ _S = [
       ("What is the clearest MMS red flag?",
        ["A control Write (to Oper) from a non-client station", "A Read of stVal", "The COTP handshake"], 0,
        "Control provenance - a Write to a control object from an unexpected station - is the OT tell.")]),
+
+    ("MFG-S7-CELL", "S7comm: manipulate and halt a Siemens PLC (live protocol)", "manufacturing", "advanced", "TOPO-ICS-MFG",
+     ["S7-READ", "S7-WRITE", "S7-STOP"],
+     "Read the S7 PLC, force its outputs and change a setpoint, then PLC-Stop the CPU.",
+     "Detect S7 Write Var / PLC Stop from a non-engineering host and the CPU halt.",
+     "A focused, hands-on S7comm drill - the Siemens PLC protocol Stuxnet targeted. Every step is a real S7comm "
+     "exchange over TPKT/COTP (port 102): the COTP handshake and S7 Setup Communication, Read Var to enumerate the "
+     "PLC, Write Var to force an output and change a setpoint, and a PLC Stop that halts the CPU and the process. "
+     "The transport dissects as COTP/S7comm in Wireshark.",
+     ["S7comm rides TPKT/COTP; control is a Write Var to an output/data block, addressed by area + DB + offset.",
+      "Forcing an output or changing a setpoint from a non-engineering host manipulates the process (T0855/T0836).",
+      "A PLC Stop halts the CPU - a direct denial of control and availability (T0816)."],
+     [("How is a Siemens S7 PLC's output forced over the network?",
+       ["An S7 Write Var to the output (Q) area", "A GOOSE frame", "A DNS query"], 0,
+       "Write Var to the Q (output) area forces the actuator; Write Var to a DB changes stored values."),
+      ("What does an S7 PLC Stop achieve for the attacker?",
+       ["It halts the CPU - the process stops (loss of availability)", "It speeds up the scan", "It reads a tag"], 0,
+       "PLC Stop is a denial of control/availability - the CPU and process halt.")]),
 
     ("MFG-SUPPLY-PIVOT", "Engineering workstation to controller program download", "manufacturing", "intermediate", "TOPO-ICS-MFG",
      ["IA-001", "EXE-001", "PE-001", "LM-002", "IPC-004"],
