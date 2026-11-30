@@ -1855,5 +1855,157 @@
    ]
   },
   "signed": true
+ },
+ {
+  "id": "CR-ICS-MMS-POLL",
+  "name": "MMS getNameList/Read of substation objects",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0801",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "domain": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-61850 MMS controlled-station (IED) simulator up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "IEC-61850 MMS over TPKT/COTP (port 102)",
+   "getNameList enumeration",
+   "Read of stVal"
+  ],
+  "cleanup": "None required; simulated MMS IED is ephemeral and reset per run.",
+  "detection_notes": "MMS getNameList/Read from a non-client station maps the IED's objects and state.",
+  "live_protocol": "iec61850-mms",
+  "execution": {
+   "adapter": "mms-sim",
+   "breakers": 2,
+   "domain": "SubstationIED",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "get_name_list",
+     "note": "MMS getNameList - enumerate the model"
+    },
+    {
+     "fn": "read_status",
+     "index": 0,
+     "note": "MMS Read breaker status (stVal)"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-MMS-OPERATE",
+  "name": "MMS Write a breaker control (Oper)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0831"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "domain": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-61850 MMS controlled-station (IED) simulator up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "MMS Write to CO$Pos$Oper",
+   "direct-operate control",
+   "breaker state change"
+  ],
+  "cleanup": "None required; simulated MMS IED is ephemeral and reset per run.",
+  "detection_notes": "An MMS Write to a control object's Oper attribute from a non-client station is the grid sabotage primitive.",
+  "live_protocol": "iec61850-mms",
+  "execution": {
+   "adapter": "mms-sim",
+   "breakers": 2,
+   "domain": "SubstationIED",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read_status",
+     "index": 0,
+     "note": "read breaker 1 state"
+    },
+    {
+     "fn": "operate",
+     "index": 0,
+     "control": "open",
+     "note": "MMS Write Oper (direct-operate) open breaker 1"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-MMS-OUTAGE",
+  "name": "MMS open feeders to cause an outage",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "domain": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-61850 MMS controlled-station (IED) simulator up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "multiple MMS control Writes",
+   "bus voltage collapse",
+   "loss of availability"
+  ],
+  "cleanup": "None required; simulated MMS IED is ephemeral and reset per run.",
+  "detection_notes": "Multiple MMS control Writes opening breakers collapse the bus - the CRASHOVERRIDE outage.",
+  "live_protocol": "iec61850-mms",
+  "execution": {
+   "adapter": "mms-sim",
+   "breakers": 2,
+   "domain": "SubstationIED",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "operate",
+     "index": 0,
+     "control": "open",
+     "note": "open breaker 1"
+    },
+    {
+     "fn": "operate",
+     "index": 1,
+     "control": "open",
+     "note": "open breaker 2 (bus outage)"
+    }
+   ]
+  },
+  "signed": true
  }
 ]
