@@ -1,0 +1,286 @@
+[
+ {
+  "id": "TOPO-ICS-WATER",
+  "name": "Water/wastewater plant (Purdue L0-L4)",
+  "version": "1.0.0",
+  "description": "Reference OT range for a water/wastewater site: field sensors and pumps (L0), PLCs (L1), HMI/SCADA (L2), historian and engineering workstation (L3), an OT DMZ (L3.5) and the enterprise (L4). PLC/HMI are simulators.",
+  "vms": [
+   {
+    "name": "attacker",
+    "zone": "red",
+    "os": "linux",
+    "image": "kali-hardened:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "ews",
+    "zone": "purdue-l3",
+    "os": "windows",
+    "image": "ews-win-eng:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "historian",
+    "zone": "purdue-l3",
+    "os": "windows",
+    "image": "historian:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "ot-dmz-jump",
+    "zone": "purdue-l3.5",
+    "os": "linux",
+    "image": "jump-host:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "scada-hmi",
+    "zone": "purdue-l2",
+    "os": "windows",
+    "image": "scada-hmi-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "plc-pumps",
+    "zone": "purdue-l1",
+    "os": "linux",
+    "image": "plc-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "plc-chem",
+    "zone": "purdue-l1",
+    "os": "linux",
+    "image": "plc-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "field-io",
+    "zone": "purdue-l0",
+    "os": "linux",
+    "image": "field-io-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "sec-console",
+    "zone": "security",
+    "os": "linux",
+    "image": "wazuh-suricata-zeek-ot:1.0",
+    "cpu": 4,
+    "ram_gb": 8
+   }
+  ],
+  "networks": [
+   {
+    "name": "enterprise-lan",
+    "type": "isolated",
+    "cidr": "10.40.4.0/24"
+   },
+   {
+    "name": "ot-dmz",
+    "type": "isolated",
+    "cidr": "10.40.35.0/24"
+   },
+   {
+    "name": "ot-cell",
+    "type": "isolated",
+    "cidr": "10.40.1.0/24"
+   },
+   {
+    "name": "mgmt",
+    "type": "control-plane-only",
+    "cidr": "10.99.0.0/24"
+   }
+  ],
+  "identities": [
+   "operator@plant.local",
+   "engineer@plant.local",
+   "svc-historian@plant.local"
+  ],
+  "resource_limits": {
+   "total_cpu": 20,
+   "total_ram_gb": 45
+  },
+  "egress": "default-deny"
+ },
+ {
+  "id": "TOPO-ICS-POWER",
+  "name": "Electrical substation (IEC 61850 / IEC-104)",
+  "version": "1.0.0",
+  "description": "Reference OT range for an electrical substation: protection relays and RTUs (L1), substation SCADA/HMI (L2), engineering workstation and gateway (L3), OT DMZ (L3.5). Models the CRASHOVERRIDE/Industroyer target. Relays/RTUs are simulators.",
+  "vms": [
+   {
+    "name": "attacker",
+    "zone": "red",
+    "os": "linux",
+    "image": "kali-hardened:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "ews",
+    "zone": "purdue-l3",
+    "os": "windows",
+    "image": "ews-win-eng:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "substation-gw",
+    "zone": "purdue-l3.5",
+    "os": "linux",
+    "image": "iec-gateway-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "scada-hmi",
+    "zone": "purdue-l2",
+    "os": "windows",
+    "image": "scada-hmi-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "rtu-104",
+    "zone": "purdue-l1",
+    "os": "linux",
+    "image": "rtu-iec104-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "relay-61850",
+    "zone": "purdue-l1",
+    "os": "linux",
+    "image": "relay-iec61850-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "sec-console",
+    "zone": "security",
+    "os": "linux",
+    "image": "wazuh-suricata-zeek-ot:1.0",
+    "cpu": 4,
+    "ram_gb": 8
+   }
+  ],
+  "networks": [
+   {
+    "name": "ot-dmz",
+    "type": "isolated",
+    "cidr": "10.41.35.0/24"
+   },
+   {
+    "name": "substation-lan",
+    "type": "isolated",
+    "cidr": "10.41.1.0/24"
+   },
+   {
+    "name": "mgmt",
+    "type": "control-plane-only",
+    "cidr": "10.99.0.0/24"
+   }
+  ],
+  "identities": [
+   "operator@grid.local",
+   "protection-eng@grid.local"
+  ],
+  "resource_limits": {
+   "total_cpu": 16,
+   "total_ram_gb": 36
+  },
+  "egress": "default-deny"
+ },
+ {
+  "id": "TOPO-ICS-MFG",
+  "name": "Manufacturing cell with safety system (SIS)",
+  "version": "1.0.0",
+  "description": "Reference OT range for a manufacturing/process cell including a safety instrumented system (SIS): PLCs and a safety controller (L1), HMI (L2), engineering workstation (L3). Models the TRITON/TRISIS safety-system target. Controllers are simulators.",
+  "vms": [
+   {
+    "name": "attacker",
+    "zone": "red",
+    "os": "linux",
+    "image": "kali-hardened:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "ews",
+    "zone": "purdue-l3",
+    "os": "windows",
+    "image": "ews-win-eng:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "scada-hmi",
+    "zone": "purdue-l2",
+    "os": "windows",
+    "image": "scada-hmi-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "plc-process",
+    "zone": "purdue-l1",
+    "os": "linux",
+    "image": "plc-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "sis-controller",
+    "zone": "purdue-l1",
+    "os": "linux",
+    "image": "sis-safety-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "sec-console",
+    "zone": "security",
+    "os": "linux",
+    "image": "wazuh-suricata-zeek-ot:1.0",
+    "cpu": 4,
+    "ram_gb": 8
+   }
+  ],
+  "networks": [
+   {
+    "name": "cell-lan",
+    "type": "isolated",
+    "cidr": "10.42.1.0/24"
+   },
+   {
+    "name": "safety-lan",
+    "type": "isolated",
+    "cidr": "10.42.2.0/24"
+   },
+   {
+    "name": "mgmt",
+    "type": "control-plane-only",
+    "cidr": "10.99.0.0/24"
+   }
+  ],
+  "identities": [
+   "operator@mfg.local",
+   "safety-eng@mfg.local"
+  ],
+  "resource_limits": {
+   "total_cpu": 16,
+   "total_ram_gb": 34
+  },
+  "egress": "default-deny"
+ }
+]

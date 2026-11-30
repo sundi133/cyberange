@@ -1,0 +1,1570 @@
+[
+ {
+  "id": "CR-ICS-DISCO-001",
+  "name": "OT asset and connection enumeration",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0840",
+   "T0846"
+  ],
+  "tactic": "Discovery",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Modbus PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "OT-segment scan alert",
+   "new connection flows",
+   "device identification probes"
+  ],
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+  "detection_notes": "Blue should see an unusual host enumerating controllers across the OT VLAN.",
+  "live_protocol": "modbus/tcp",
+  "execution": {
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 4,
+   "ops": [
+    {
+     "fn": "read_holding",
+     "address": 0,
+     "count": 8,
+     "note": "enumerate holding registers (device/process map)"
+    },
+    {
+     "fn": "read_coils",
+     "address": 0,
+     "count": 4,
+     "note": "enumerate coils (actuator states)"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DISCO-002",
+  "name": "Passive OT sniffing and device info discovery",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0842",
+   "T0888"
+  ],
+  "tactic": "Discovery",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "SPAN/tap capture",
+   "no active probes",
+   "protocol decode of device banners"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Passive capture leaves little active telemetry - watch for a rogue tap or promiscuous NIC.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Discovery'; echo '[ICS-SIM] technique(s): T0842, T0888'; echo '[ICS-SIM] action: passively sniffing the HMI/PLC segment and reading device information fields'; echo '[ICS-SIM] expected defender telemetry: SPAN/tap capture; no active probes; protocol decode of device banners'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IA-001",
+  "name": "Spearphish the engineering workstation",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0865"
+  ],
+  "tactic": "Initial Access",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "mail event",
+   "EWS process lineage",
+   "macro/interpreter launch"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "The engineering workstation opening a lure is the IT->OT bridge; watch EWS mail+process events.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Initial Access'; echo '[ICS-SIM] technique(s): T0865'; echo '[ICS-SIM] action: delivering a spearphishing attachment to the engineering workstation (EWS)'; echo '[ICS-SIM] expected defender telemetry: mail event; EWS process lineage; macro/interpreter launch'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IA-002",
+  "name": "Abuse exposed remote access into OT",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0822"
+  ],
+  "tactic": "Initial Access",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "VPN/RDP into OT DMZ",
+   "off-hours engineer login",
+   "jump-host session"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "An external remote service reaching the OT DMZ outside a change window is the tell.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Initial Access'; echo '[ICS-SIM] technique(s): T0822'; echo '[ICS-SIM] action: logging in through an exposed remote-access service that bridges into the OT DMZ'; echo '[ICS-SIM] expected defender telemetry: VPN/RDP into OT DMZ; off-hours engineer login; jump-host session'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IA-003",
+  "name": "USB-borne payload to the air-gapped PLC network",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0847"
+  ],
+  "tactic": "Initial Access",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "USB insertion on EWS",
+   "autorun/removable-media exec",
+   "no network ingress"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Air-gapped cells are crossed by removable media - correlate USB insert with new EWS processes.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Initial Access'; echo '[ICS-SIM] technique(s): T0847'; echo '[ICS-SIM] action: introducing a payload via removable media to an air-gapped PLC network (Stuxnet pattern)'; echo '[ICS-SIM] expected defender telemetry: USB insertion on EWS; autorun/removable-media exec; no network ingress'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IA-004",
+  "name": "Internet-accessible PLC reached directly",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0883"
+  ],
+  "tactic": "Initial Access",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "inbound to PLC port",
+   "Shodan-style banner grab",
+   "no auth on controller"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "A controller exposed to the internet is reached with no IT foothold at all.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Initial Access'; echo '[ICS-SIM] technique(s): T0883'; echo '[ICS-SIM] action: reaching an internet-exposed PLC directly on its fieldbus port'; echo '[ICS-SIM] expected defender telemetry: inbound to PLC port; Shodan-style banner grab; no auth on controller'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-EXE-001",
+  "name": "Run attacker tooling on the EWS",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0853",
+   "T0807"
+  ],
+  "tactic": "Execution",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "EWS script interpreter",
+   "command-line engineering tool",
+   "unsigned binary exec"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Scripts and CLI engineering tools running on the EWS are high-signal in OT.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Execution'; echo '[ICS-SIM] technique(s): T0853, T0807'; echo '[ICS-SIM] action: executing attacker scripts and engineering CLI tooling on the EWS'; echo '[ICS-SIM] expected defender telemetry: EWS script interpreter; command-line engineering tool; unsigned binary exec'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-PE-001",
+  "name": "Escalate to engineer rights in the OT zone",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0890"
+  ],
+  "tactic": "Privilege Escalation",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "local exploit telemetry",
+   "privilege change on EWS",
+   "token/credential abuse"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Watch for an EWS account gaining engineering/controller rights it did not have.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Privilege Escalation'; echo '[ICS-SIM] technique(s): T0890'; echo '[ICS-SIM] action: exploiting the EWS to gain engineering-level privileges in the OT zone'; echo '[ICS-SIM] expected defender telemetry: local exploit telemetry; privilege change on EWS; token/credential abuse'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-PER-001",
+  "name": "Implant malicious controller firmware",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0839",
+   "T0857"
+  ],
+  "tactic": "Persistence",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "firmware version drift",
+   "out-of-window flash",
+   "checksum mismatch"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Firmware/version drift on a controller is a durable-persistence red flag.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Persistence'; echo '[ICS-SIM] technique(s): T0839, T0857'; echo '[ICS-SIM] action: flashing malicious module/system firmware to persist on the controller'; echo '[ICS-SIM] expected defender telemetry: firmware version drift; out-of-window flash; checksum mismatch'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-LM-001",
+  "name": "Pivot IT->OT with valid accounts and remote services",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0859",
+   "T0886"
+  ],
+  "tactic": "Lateral Movement",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "cross-zone session",
+   "shared OT credential reuse",
+   "Purdue-boundary crossing"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "A valid account crossing the Purdue boundary into the cell is the pivot to catch.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Lateral Movement'; echo '[ICS-SIM] technique(s): T0859, T0886'; echo '[ICS-SIM] action: pivoting from IT into OT using valid accounts over remote services'; echo '[ICS-SIM] expected defender telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-LM-002",
+  "name": "Transfer tooling and download a program to the cell",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0843",
+   "T0867"
+  ],
+  "tactic": "Lateral Movement",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "lateral tool transfer",
+   "program download to EWS/PLC",
+   "staging directory on EWS"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Tool transfer followed by a program download stages the controller attack.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Lateral Movement'; echo '[ICS-SIM] technique(s): T0843, T0867'; echo '[ICS-SIM] action: transferring tooling laterally and downloading a program toward the controller'; echo '[ICS-SIM] expected defender telemetry: lateral tool transfer; program download to EWS/PLC; staging directory on EWS'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-COLL-001",
+  "name": "Enumerate PLC points and tags",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Modbus PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "tag/point read bursts",
+   "project-file access",
+   "address-space enumeration"
+  ],
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+  "detection_notes": "Mass point/tag identification maps the process the attacker intends to manipulate.",
+  "live_protocol": "modbus/tcp",
+  "execution": {
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 4,
+   "ops": [
+    {
+     "fn": "read_coils",
+     "address": 0,
+     "count": 4,
+     "note": "read coil points"
+    },
+    {
+     "fn": "read_holding",
+     "address": 0,
+     "count": 6,
+     "note": "read holding-register tags"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-COLL-002",
+  "name": "Adversary-in-the-middle on the HMI<->PLC channel",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0830"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "ARP anomalies on OT LAN",
+   "duplicated MAC",
+   "latency on control link"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "A MITM on the HMI/PLC link enables both view manipulation and command injection.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Collection'; echo '[ICS-SIM] technique(s): T0830'; echo '[ICS-SIM] action: inserting adversary-in-the-middle on the HMI-to-PLC control channel'; echo '[ICS-SIM] expected defender telemetry: ARP anomalies on OT LAN; duplicated MAC; latency on control link'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-COLL-003",
+  "name": "Upload the PLC program (logic theft)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0845"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "program upload",
+   "large read from controller",
+   "EWS project export"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "A program upload exfiltrates control logic and reveals how to sabotage the process.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Collection'; echo '[ICS-SIM] technique(s): T0845'; echo '[ICS-SIM] action: uploading the PLC program to capture and study the control logic'; echo '[ICS-SIM] expected defender telemetry: program upload; large read from controller; EWS project export'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-C2-001",
+  "name": "Command and control over an OT protocol/port",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0869",
+   "T0885"
+  ],
+  "tactic": "Command and Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "beacon-like OT flows",
+   "commonly used port misuse",
+   "proxied control traffic"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Beaconing that rides a legitimate OT protocol/port hides among process traffic.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Command and Control'; echo '[ICS-SIM] technique(s): T0869, T0885'; echo '[ICS-SIM] action: beaconing to C2 over a standard OT application-layer protocol and commonly used port'; echo '[ICS-SIM] expected defender telemetry: beacon-like OT flows; commonly used port misuse; proxied control traffic'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-EVA-001",
+  "name": "Spoof reporting messages and remove indicators",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0856",
+   "T0872"
+  ],
+  "tactic": "Evasion",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "HMI value vs. ground-truth mismatch",
+   "cleared OT logs",
+   "frozen trend"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Compare what the HMI shows against ground truth; spoofed reporting hides the real state.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Evasion'; echo '[ICS-SIM] technique(s): T0856, T0872'; echo '[ICS-SIM] action: spoofing reporting messages to the HMI and clearing host indicators'; echo '[ICS-SIM] expected defender telemetry: HMI value vs. ground-truth mismatch; cleared OT logs; frozen trend'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-EVA-002",
+  "name": "PLC/firmware rootkit",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0851"
+  ],
+  "tactic": "Evasion",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "firmware integrity failure",
+   "hidden logic blocks",
+   "diagnostic inconsistencies"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "A controller rootkit hides malicious logic from the engineer's view.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Evasion'; echo '[ICS-SIM] technique(s): T0851'; echo '[ICS-SIM] action: installing a rootkit on the controller to hide malicious logic'; echo '[ICS-SIM] expected defender telemetry: firmware integrity failure; hidden logic blocks; diagnostic inconsistencies'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IRF-001",
+  "name": "Suppress operator alarms",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0878",
+   "T0838"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "alarm-config change",
+   "missing expected alarms",
+   "alarm flood then silence"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Modified alarm settings and suppressed alarms blind the operator before impact.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Inhibit Response Function'; echo '[ICS-SIM] technique(s): T0878, T0838'; echo '[ICS-SIM] action: suppressing and reconfiguring operator alarms ahead of a process attack'; echo '[ICS-SIM] expected defender telemetry: alarm-config change; missing expected alarms; alarm flood then silence'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IRF-002",
+  "name": "Block reporting and command messages",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0804",
+   "T0803"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "dropped reporting messages",
+   "command timeouts",
+   "stale SCADA points"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Blocked reporting/command messages cut the operator off from the process.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Inhibit Response Function'; echo '[ICS-SIM] technique(s): T0804, T0803'; echo '[ICS-SIM] action: blocking reporting and command messages between SCADA and field devices'; echo '[ICS-SIM] expected defender telemetry: dropped reporting messages; command timeouts; stale SCADA points'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IRF-003",
+  "name": "Force a controller restart/shutdown",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0816"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "unexpected PLC restart",
+   "cold-start logs",
+   "process trip"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "An out-of-window device restart/shutdown is a direct availability hit.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Inhibit Response Function'; echo '[ICS-SIM] technique(s): T0816'; echo '[ICS-SIM] action: forcing a restart/shutdown of the controller'; echo '[ICS-SIM] expected defender telemetry: unexpected PLC restart; cold-start logs; process trip'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IRF-004",
+  "name": "Wipe the EWS/historian (destructive)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0809"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "mass file deletion",
+   "historian gap",
+   "EWS unbootable"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Data destruction on the EWS/historian hampers both control and recovery (Industroyer wiper).",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Inhibit Response Function'; echo '[ICS-SIM] technique(s): T0809'; echo '[ICS-SIM] action: destroying data on the engineering workstation and historian'; echo '[ICS-SIM] expected defender telemetry: mass file deletion; historian gap; EWS unbootable'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IPC-001",
+  "name": "Unauthorized command message (Modbus/DNP3 write)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Modbus PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "unauthorized write to coil/register",
+   "command from non-HMI host",
+   "out-of-range write"
+  ],
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+  "detection_notes": "An unauthorized command message from a non-HMI host is the core OT attack primitive.",
+  "live_protocol": "modbus/tcp",
+  "execution": {
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 12,
+   "ops": [
+    {
+     "fn": "write_coil",
+     "address": 0,
+     "value": 1,
+     "note": "force the pump ON (unauthorized command)"
+    },
+    {
+     "fn": "write_coil",
+     "address": 1,
+     "value": 0,
+     "note": "shut the discharge valve"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IPC-002",
+  "name": "Modify a setpoint or parameter",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0836"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Modbus PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "setpoint change",
+   "parameter drift",
+   "alarm limit edit"
+  ],
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+  "detection_notes": "A changed setpoint/parameter pushes the process toward an unsafe state.",
+  "live_protocol": "modbus/tcp",
+  "execution": {
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 10,
+   "ops": [
+    {
+     "fn": "write_register",
+     "address": 1,
+     "value": 95,
+     "note": "raise the level setpoint to an unsafe value"
+    },
+    {
+     "fn": "write_register",
+     "address": 2,
+     "value": 100,
+     "note": "drive pump speed to maximum"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IPC-003",
+  "name": "Manipulate control of the process",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0831"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Modbus PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "actuator commands without operator",
+   "control loop override",
+   "manual->auto flips"
+  ],
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+  "detection_notes": "Direct manipulation of control seizes the process from the operator.",
+  "live_protocol": "modbus/tcp",
+  "execution": {
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 12,
+   "ops": [
+    {
+     "fn": "write_coil",
+     "address": 1,
+     "value": 0,
+     "note": "shut the discharge valve"
+    },
+    {
+     "fn": "write_register",
+     "address": 2,
+     "value": 100,
+     "note": "maximum pump speed - manipulate control"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IPC-004",
+  "name": "Reprogram the controller (TRITON/Stuxnet pattern)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0821",
+   "T0889"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "controller tasking change",
+   "logic/program modification",
+   "download outside change window"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Modified controller tasking/program is the deepest OT compromise - it changes what the plant does.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impair Process Control'; echo '[ICS-SIM] technique(s): T0821, T0889'; echo '[ICS-SIM] action: modifying controller tasking and program logic to change plant behaviour'; echo '[ICS-SIM] expected defender telemetry: controller tasking change; logic/program modification; download outside change window'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IPC-005",
+  "name": "Brute force I/O",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0806"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Modbus PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "rapid I/O toggling",
+   "actuator chatter",
+   "wear/trip conditions"
+  ],
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+  "detection_notes": "Brute-forcing I/O hunts for an effect and stresses equipment.",
+  "live_protocol": "modbus/tcp",
+  "execution": {
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 6,
+   "ops": [
+    {
+     "fn": "write_coils",
+     "address": 0,
+     "values": [
+      1,
+      0,
+      1,
+      0
+     ],
+     "note": "brute-force toggle I/O points"
+    },
+    {
+     "fn": "write_coils",
+     "address": 0,
+     "values": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "note": "toggle again hunting for an effect"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IMP-001",
+  "name": "Loss of availability / denial of service",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "process stop",
+   "SCADA unreachable",
+   "sustained outage"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Loss of availability is the grid/plant outcome - correlate the chain that led to the stop.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impact'; echo '[ICS-SIM] technique(s): T0826, T0814'; echo '[ICS-SIM] action: causing loss of availability by denying the control system (grid/plant outage)'; echo '[ICS-SIM] expected defender telemetry: process stop; SCADA unreachable; sustained outage'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IMP-002",
+  "name": "Defeat the safety instrumented system",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0880",
+   "T0837"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "SIS in program/bypass mode",
+   "safety trip disabled",
+   "protection logic altered"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Loss of safety/protection removes the last barrier before physical harm (TRITON).",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impact'; echo '[ICS-SIM] technique(s): T0880, T0837'; echo '[ICS-SIM] action: defeating the safety instrumented system so protective trips no longer fire'; echo '[ICS-SIM] expected defender telemetry: SIS in program/bypass mode; safety trip disabled; protection logic altered'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IMP-003",
+  "name": "Physical damage while blinding operators",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0879",
+   "T0832"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "equipment out of safe envelope",
+   "HMI shows normal",
+   "physical alarm/trip"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Manipulation of view + damage to property is the Stuxnet outcome - the HMI lies while equipment is harmed.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impact'; echo '[ICS-SIM] technique(s): T0879, T0832'; echo '[ICS-SIM] action: driving equipment to damage while the HMI shows a normal, manipulated view'; echo '[ICS-SIM] expected defender telemetry: equipment out of safe envelope; HMI shows normal; physical alarm/trip'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IMP-004",
+  "name": "Operator loses control of the process",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0827"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Modbus PLC simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "commands rejected/ignored",
+   "runaway process",
+   "operator intervention fails"
+  ],
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+  "detection_notes": "Loss of control means operator commands no longer reach or move the process.",
+  "live_protocol": "modbus/tcp",
+  "execution": {
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 14,
+   "ops": [
+    {
+     "fn": "write_coil",
+     "address": 0,
+     "value": 1,
+     "note": "force pump ON"
+    },
+    {
+     "fn": "write_coil",
+     "address": 1,
+     "value": 0,
+     "note": "shut valve - operator loses control"
+    },
+    {
+     "fn": "write_register",
+     "address": 2,
+     "value": 100,
+     "note": "maximum pump speed"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-IMP-005",
+  "name": "Exfiltrate proprietary process data",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0882"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
+   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+  },
+  "preconditions": [
+   "Range READY",
+   "OT simulation targets healthy"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "bulk historian export",
+   "recipe/logic egress",
+   "OT->IT->out transfer"
+  ],
+  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "detection_notes": "Theft of operational information (recipes, logic, process data) is a quieter OT impact.",
+  "execution": {
+   "adapter": "docker",
+   "image": "alpine:3.19",
+   "network": "none",
+   "cmd": [
+    "sh",
+    "-c",
+    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impact'; echo '[ICS-SIM] technique(s): T0882'; echo '[ICS-SIM] action: exfiltrating proprietary operational information (recipes, logic, process data)'; echo '[ICS-SIM] expected defender telemetry: bulk historian export; recipe/logic egress; OT->IT->out transfer'; echo '[ICS-SIM] complete'"
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-POLL",
+  "name": "DNP3 integrity poll of substation points",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0801",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 READ (class 0) from a non-master host",
+   "point/tag enumeration",
+   "analog/binary object reads"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "A DNP3 class-0 poll from anything but the master maps the substation's points.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read_class0",
+     "note": "DNP3 class-0 integrity poll (enumerate points)"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-OPERATE",
+  "name": "DNP3 SELECT/OPERATE a breaker (CROB)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0831"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 SELECT then OPERATE",
+   "CROB (g12v1) control",
+   "breaker state change"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "SELECT-then-OPERATE of a CROB from a non-master host is the grid sabotage primitive.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read_class0",
+     "note": "poll breaker state"
+    },
+    {
+     "fn": "select",
+     "index": 0,
+     "control": "trip",
+     "note": "SELECT (arm) breaker 1 trip"
+    },
+    {
+     "fn": "operate",
+     "index": 0,
+     "control": "trip",
+     "note": "OPERATE: trip breaker 1"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-OUTAGE",
+  "name": "DNP3 open feeders to cause an outage",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "multiple breaker trips",
+   "bus voltage collapse",
+   "loss of availability"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "Multiple breaker OPERATEs dropping the bus is the CRASHOVERRIDE outage.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "operate",
+     "index": 0,
+     "control": "trip",
+     "note": "trip breaker 1"
+    },
+    {
+     "fn": "direct_operate",
+     "index": 1,
+     "control": "trip",
+     "note": "DIRECT OPERATE: trip breaker 2"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-RESTART",
+  "name": "DNP3 cold restart of the outstation",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0816"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 COLD RESTART (fc 0x0D)",
+   "outstation reboot",
+   "comms/control outage"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "A DNP3 cold restart reboots the outstation, dropping control and view.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "cold_restart",
+     "note": "DNP3 COLD RESTART the outstation"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-BLOCK",
+  "name": "DNP3 disable unsolicited reporting",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0804"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 DISABLE UNSOLICITED (fc 0x15)",
+   "reporting silenced",
+   "stale SCADA points"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "Disabling unsolicited reporting blinds the control center before the attack.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "disable_unsolicited",
+     "note": "disable unsolicited reporting (block reporting)"
+    }
+   ]
+  },
+  "signed": true
+ }
+]

@@ -1,0 +1,1975 @@
+[
+ {
+  "id": "CR-ICS-S-WATER-UNAUTH",
+  "name": "Unauthorized command: manipulating a water PLC",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "beginner",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-WATER",
+  "sector": "water",
+  "matrix": "ics",
+  "team_objective": "Reach a water PLC and move the process off-normal with an unauthorized command.  Blue: Detect the unauthorized write from a non-HMI host and restore safe control.",
+  "technique_ids": [
+   "T0840",
+   "T0846",
+   "T0861",
+   "T0855",
+   "T0836",
+   "T0827"
+  ],
+  "module_ids": [
+   "CR-ICS-DISCO-001",
+   "CR-ICS-COLL-001",
+   "CR-ICS-IPC-001",
+   "CR-ICS-IPC-002",
+   "CR-ICS-IMP-004"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Reach a water PLC and move the process off-normal with an unauthorized command.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the unauthorized write from a non-HMI host and restore safe control.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "The foundational OT attack: an unauthorized command message writes a PLC coil/register, moving a real-world process off-normal. Learn why a write from anything but the HMI is the signal that matters.",
+   "concepts": [
+    "In OT, an unauthorized command message (T0855) is the core sabotage primitive.",
+    "The strongest detection is provenance: which host issued the write, not just the value.",
+    "Loss of control (T0827) means operator commands no longer move the process."
+   ],
+   "steps": [
+    {
+     "title": "OT asset and connection enumeration",
+     "module_id": "CR-ICS-DISCO-001",
+     "instructions": "Run the simulated step: enumerating OT assets and active connections on the control network.",
+     "observe": "Expected telemetry: OT-segment scan alert; new connection flows; device identification probes."
+    },
+    {
+     "title": "Enumerate PLC points and tags",
+     "module_id": "CR-ICS-COLL-001",
+     "instructions": "Run the simulated step: enumerating PLC points and tags to map the controlled process.",
+     "observe": "Expected telemetry: tag/point read bursts; project-file access; address-space enumeration."
+    },
+    {
+     "title": "Unauthorized command message (Modbus/DNP3 write)",
+     "module_id": "CR-ICS-IPC-001",
+     "instructions": "Run the simulated step: sending an unauthorized Modbus/DNP3 command to write a coil/register.",
+     "observe": "Expected telemetry: unauthorized write to coil/register; command from non-HMI host; out-of-range write."
+    },
+    {
+     "title": "Modify a setpoint or parameter",
+     "module_id": "CR-ICS-IPC-002",
+     "instructions": "Run the simulated step: modifying a controller setpoint/parameter to move the process off-normal.",
+     "observe": "Expected telemetry: setpoint change; parameter drift; alarm limit edit."
+    },
+    {
+     "title": "Operator loses control of the process",
+     "module_id": "CR-ICS-IMP-004",
+     "instructions": "Run the simulated step: causing loss of control so operator commands no longer affect the process.",
+     "observe": "Expected telemetry: commands rejected/ignored; runaway process; operator intervention fails."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What is the clearest sign of an unauthorized OT command?",
+     "options": [
+      "A write to a coil/register from a host that is not the HMI",
+      "An operator logging in",
+      "A trend going flat"
+     ],
+     "answer": 0,
+     "explain": "Provenance - a control write from a non-HMI host - is the OT tell."
+    },
+    {
+     "q": "Which ATT&CK-for-ICS tactic does 'move the process off-normal' belong to?",
+     "options": [
+      "Impair Process Control",
+      "Reconnaissance",
+      "Exfiltration"
+     ],
+     "answer": 0,
+     "explain": "Changing the physical process via the control system is Impair Process Control."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-POWER-CRASHOVERRIDE",
+  "name": "CRASHOVERRIDE: substation protocol attack (live DNP3)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Reach the substation, speak DNP3, and OPERATE breakers to cause an outage.  Blue: Spot the cross-boundary access and blocked reporting before loss of availability.",
+  "technique_ids": [
+   "T0822",
+   "T0859",
+   "T0886",
+   "T0801",
+   "T0861",
+   "T0804",
+   "T0855",
+   "T0831",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-002",
+   "CR-ICS-LM-001",
+   "CR-ICS-DNP-POLL",
+   "CR-ICS-DNP-BLOCK",
+   "CR-ICS-DNP-OPERATE",
+   "CR-ICS-DNP-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Reach the substation, speak DNP3, and OPERATE breakers to cause an outage.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Spot the cross-boundary access and blocked reporting before loss of availability.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Reconstruct the 2016 Ukraine grid attack pattern: remote access into the substation, then native protocol control - here as REAL DNP3 frames (class-0 poll, disable reporting, SELECT/OPERATE a breaker CROB, open feeders). Learn how DNP3 control misuse looks on the wire and in the capture.",
+   "concepts": [
+    "Industroyer spoke grid protocols (incl. DNP3/IEC-104/61850) natively rather than exploiting a CVE.",
+    "Blocked reporting messages (T0804) cut operators off before the outage.",
+    "Loss of availability (T0826) is the grid-level impact to correlate back to the chain."
+   ],
+   "steps": [
+    {
+     "title": "Abuse exposed remote access into OT",
+     "module_id": "CR-ICS-IA-002",
+     "instructions": "Run the simulated step: logging in through an exposed remote-access service that bridges into the OT DMZ.",
+     "observe": "Expected telemetry: VPN/RDP into OT DMZ; off-hours engineer login; jump-host session."
+    },
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "DNP3 integrity poll of substation points",
+     "module_id": "CR-ICS-DNP-POLL",
+     "instructions": "Run the simulated step: polling DNP3 class-0 data to enumerate substation points.",
+     "observe": "Expected telemetry: DNP3 READ (class 0) from a non-master host; point/tag enumeration; analog/binary object reads."
+    },
+    {
+     "title": "DNP3 disable unsolicited reporting",
+     "module_id": "CR-ICS-DNP-BLOCK",
+     "instructions": "Run the simulated step: disabling DNP3 unsolicited reporting to blind the control center.",
+     "observe": "Expected telemetry: DNP3 DISABLE UNSOLICITED (fc 0x15); reporting silenced; stale SCADA points."
+    },
+    {
+     "title": "DNP3 SELECT/OPERATE a breaker (CROB)",
+     "module_id": "CR-ICS-DNP-OPERATE",
+     "instructions": "Run the simulated step: issuing a DNP3 SELECT then OPERATE on a breaker control relay output block.",
+     "observe": "Expected telemetry: DNP3 SELECT then OPERATE; CROB (g12v1) control; breaker state change."
+    },
+    {
+     "title": "DNP3 open feeders to cause an outage",
+     "module_id": "CR-ICS-DNP-OUTAGE",
+     "instructions": "Run the simulated step: opening multiple feeder breakers over DNP3 to de-energize the bus.",
+     "observe": "Expected telemetry: multiple breaker trips; bus voltage collapse; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What made CRASHOVERRIDE notable?",
+     "options": [
+      "It spoke native grid protocols (IEC-104/61850)",
+      "It used ransomware",
+      "It needed physical access"
+     ],
+     "answer": 0,
+     "explain": "It abused legitimate protocol command messages, not a memory-corruption exploit."
+    },
+    {
+     "q": "Why block reporting messages before impact?",
+     "options": [
+      "To cut operators off from the process state",
+      "To speed up the PLC",
+      "To patch the RTU"
+     ],
+     "answer": 0,
+     "explain": "Blocking reporting (T0804) blinds operators so they cannot react to the outage."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-MFG-TRITON",
+  "name": "TRITON: attacking the safety instrumented system",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-MFG",
+  "sector": "manufacturing",
+  "matrix": "ics",
+  "team_objective": "Reach the safety controller and reprogram it so protective trips no longer fire.  Blue: Detect the controller reprogramming and the SIS leaving its safe mode.",
+  "technique_ids": [
+   "T0865",
+   "T0859",
+   "T0886",
+   "T0845",
+   "T0821",
+   "T0889",
+   "T0851",
+   "T0880",
+   "T0837"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-001",
+   "CR-ICS-LM-001",
+   "CR-ICS-COLL-003",
+   "CR-ICS-IPC-004",
+   "CR-ICS-EVA-002",
+   "CR-ICS-IMP-002"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Reach the safety controller and reprogram it so protective trips no longer fire.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the controller reprogramming and the SIS leaving its safe mode.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Reconstruct TRITON/TRISIS: the first malware to target a safety instrumented system. Learn why modifying controller tasking (T0821) and defeating safety (T0880) is the most dangerous OT outcome.",
+   "concepts": [
+    "A safety instrumented system is the last barrier before physical harm.",
+    "Modifying controller tasking/program (T0821/T0889) changes what the plant does.",
+    "Loss of safety/protection (T0880/T0837) removes protective trips."
+   ],
+   "steps": [
+    {
+     "title": "Spearphish the engineering workstation",
+     "module_id": "CR-ICS-IA-001",
+     "instructions": "Run the simulated step: delivering a spearphishing attachment to the engineering workstation (EWS).",
+     "observe": "Expected telemetry: mail event; EWS process lineage; macro/interpreter launch."
+    },
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Upload the PLC program (logic theft)",
+     "module_id": "CR-ICS-COLL-003",
+     "instructions": "Run the simulated step: uploading the PLC program to capture and study the control logic.",
+     "observe": "Expected telemetry: program upload; large read from controller; EWS project export."
+    },
+    {
+     "title": "Reprogram the controller (TRITON/Stuxnet pattern)",
+     "module_id": "CR-ICS-IPC-004",
+     "instructions": "Run the simulated step: modifying controller tasking and program logic to change plant behaviour.",
+     "observe": "Expected telemetry: controller tasking change; logic/program modification; download outside change window."
+    },
+    {
+     "title": "PLC/firmware rootkit",
+     "module_id": "CR-ICS-EVA-002",
+     "instructions": "Run the simulated step: installing a rootkit on the controller to hide malicious logic.",
+     "observe": "Expected telemetry: firmware integrity failure; hidden logic blocks; diagnostic inconsistencies."
+    },
+    {
+     "title": "Defeat the safety instrumented system",
+     "module_id": "CR-ICS-IMP-002",
+     "instructions": "Run the simulated step: defeating the safety instrumented system so protective trips no longer fire.",
+     "observe": "Expected telemetry: SIS in program/bypass mode; safety trip disabled; protection logic altered."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What did TRITON target that made it uniquely dangerous?",
+     "options": [
+      "The safety instrumented system (SIS)",
+      "The email server",
+      "The badge reader"
+     ],
+     "answer": 0,
+     "explain": "It attacked the SIS - the last automated safeguard against physical harm."
+    },
+    {
+     "q": "Which activity is the deepest OT compromise?",
+     "options": [
+      "Reprogramming the controller's logic/tasking",
+      "Scanning the network",
+      "Reading a tag"
+     ],
+     "answer": 0,
+     "explain": "Modifying controller tasking/program changes the plant's actual behaviour."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-MFG-STUXNET",
+  "name": "Stuxnet pattern: removable media to sabotage",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-MFG",
+  "sector": "manufacturing",
+  "matrix": "ics",
+  "team_objective": "Cross the air gap with removable media and sabotage equipment while the HMI shows normal.  Blue: Catch the USB-borne execution and the HMI-vs-ground-truth mismatch.",
+  "technique_ids": [
+   "T0847",
+   "T0821",
+   "T0889",
+   "T0856",
+   "T0872",
+   "T0879",
+   "T0832"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-003",
+   "CR-ICS-IPC-004",
+   "CR-ICS-EVA-001",
+   "CR-ICS-IMP-003"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Cross the air gap with removable media and sabotage equipment while the HMI shows normal.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Catch the USB-borne execution and the HMI-vs-ground-truth mismatch.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Reconstruct the Stuxnet pattern: removable media crosses the air gap, the controller is reprogrammed, and spoofed reporting keeps the HMI showing normal while equipment is driven to damage.",
+   "concepts": [
+    "Air gaps are crossed by removable media (T0847), not the network.",
+    "Manipulation of view (T0832) makes the HMI lie while damage occurs.",
+    "Damage to property (T0879) is the physical impact."
+   ],
+   "steps": [
+    {
+     "title": "USB-borne payload to the air-gapped PLC network",
+     "module_id": "CR-ICS-IA-003",
+     "instructions": "Run the simulated step: introducing a payload via removable media to an air-gapped PLC network (Stuxnet pattern).",
+     "observe": "Expected telemetry: USB insertion on EWS; autorun/removable-media exec; no network ingress."
+    },
+    {
+     "title": "Reprogram the controller (TRITON/Stuxnet pattern)",
+     "module_id": "CR-ICS-IPC-004",
+     "instructions": "Run the simulated step: modifying controller tasking and program logic to change plant behaviour.",
+     "observe": "Expected telemetry: controller tasking change; logic/program modification; download outside change window."
+    },
+    {
+     "title": "Spoof reporting messages and remove indicators",
+     "module_id": "CR-ICS-EVA-001",
+     "instructions": "Run the simulated step: spoofing reporting messages to the HMI and clearing host indicators.",
+     "observe": "Expected telemetry: HMI value vs. ground-truth mismatch; cleared OT logs; frozen trend."
+    },
+    {
+     "title": "Physical damage while blinding operators",
+     "module_id": "CR-ICS-IMP-003",
+     "instructions": "Run the simulated step: driving equipment to damage while the HMI shows a normal, manipulated view.",
+     "observe": "Expected telemetry: equipment out of safe envelope; HMI shows normal; physical alarm/trip."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "How did Stuxnet cross the air gap?",
+     "options": [
+      "Removable media (USB)",
+      "A phishing email to the PLC",
+      "A cloud API"
+     ],
+     "answer": 0,
+     "explain": "Replication through removable media (T0847) bridged the air-gapped cell."
+    },
+    {
+     "q": "Why spoof the HMI during the attack?",
+     "options": [
+      "So operators see 'normal' while equipment is harmed",
+      "To train the operator",
+      "To back up data"
+     ],
+     "answer": 0,
+     "explain": "Manipulation of view (T0832) hides the real, damaging process state."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-POWER-BLACKENERGY",
+  "name": "BlackEnergy: HMI hijack and blind the operator",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "intermediate",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Phish in, reach the HMI, suppress alarms, and take control from the operator.  Blue: Correlate the phish, the alarm suppression, and the loss of control.",
+  "technique_ids": [
+   "T0865",
+   "T0859",
+   "T0886",
+   "T0878",
+   "T0838",
+   "T0856",
+   "T0872",
+   "T0827"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-001",
+   "CR-ICS-LM-001",
+   "CR-ICS-IRF-001",
+   "CR-ICS-EVA-001",
+   "CR-ICS-IMP-004"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Phish in, reach the HMI, suppress alarms, and take control from the operator.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Correlate the phish, the alarm suppression, and the loss of control.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Reconstruct the 2015 Ukraine attack pattern: spearphish to foothold, pivot to the HMI, suppress alarms, and operate breakers while the operator is blinded.",
+   "concepts": [
+    "The 2015 attack began with spearphishing (T0865), not an OT exploit.",
+    "Alarm suppression (T0878) blinds the operator before manipulation.",
+    "Hands-on-keyboard operation of the HMI is a recurring OT attack style."
+   ],
+   "steps": [
+    {
+     "title": "Spearphish the engineering workstation",
+     "module_id": "CR-ICS-IA-001",
+     "instructions": "Run the simulated step: delivering a spearphishing attachment to the engineering workstation (EWS).",
+     "observe": "Expected telemetry: mail event; EWS process lineage; macro/interpreter launch."
+    },
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Suppress operator alarms",
+     "module_id": "CR-ICS-IRF-001",
+     "instructions": "Run the simulated step: suppressing and reconfiguring operator alarms ahead of a process attack.",
+     "observe": "Expected telemetry: alarm-config change; missing expected alarms; alarm flood then silence."
+    },
+    {
+     "title": "Spoof reporting messages and remove indicators",
+     "module_id": "CR-ICS-EVA-001",
+     "instructions": "Run the simulated step: spoofing reporting messages to the HMI and clearing host indicators.",
+     "observe": "Expected telemetry: HMI value vs. ground-truth mismatch; cleared OT logs; frozen trend."
+    },
+    {
+     "title": "Operator loses control of the process",
+     "module_id": "CR-ICS-IMP-004",
+     "instructions": "Run the simulated step: causing loss of control so operator commands no longer affect the process.",
+     "observe": "Expected telemetry: commands rejected/ignored; runaway process; operator intervention fails."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "How did the 2015 Ukraine grid attack begin?",
+     "options": [
+      "Spearphishing the IT network",
+      "A zero-day in the PLC",
+      "A supply-chain implant"
+     ],
+     "answer": 0,
+     "explain": "Initial access was spearphishing (T0865); OT was reached by pivoting."
+    },
+    {
+     "q": "What does alarm suppression achieve for the attacker?",
+     "options": [
+      "The operator does not see the attack in time",
+      "Faster PLC scan time",
+      "Encrypted traffic"
+     ],
+     "answer": 0,
+     "explain": "Suppressed alarms (T0878) delay operator response."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-WATER-RECON-THEFT",
+  "name": "OT reconnaissance and logic theft",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "beginner",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-WATER",
+  "sector": "water",
+  "matrix": "ics",
+  "team_objective": "Map the OT network, enumerate tags, and steal the control logic.  Blue: Detect passive sniffing, tag enumeration, and the program upload.",
+  "technique_ids": [
+   "T0840",
+   "T0846",
+   "T0842",
+   "T0888",
+   "T0861",
+   "T0845",
+   "T0882"
+  ],
+  "module_ids": [
+   "CR-ICS-DISCO-001",
+   "CR-ICS-DISCO-002",
+   "CR-ICS-COLL-001",
+   "CR-ICS-COLL-003",
+   "CR-ICS-IMP-005"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Map the OT network, enumerate tags, and steal the control logic.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect passive sniffing, tag enumeration, and the program upload.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Not every OT attack ends in sabotage. Here the goal is intelligence: enumerate points and tags, upload the PLC program, and exfiltrate proprietary process data for a future operation.",
+   "concepts": [
+    "Discovery in OT means assets, connections, points and tags (T0840/T0861).",
+    "A program upload (T0845) steals the control logic itself.",
+    "Theft of operational information (T0882) is a quiet but serious impact."
+   ],
+   "steps": [
+    {
+     "title": "OT asset and connection enumeration",
+     "module_id": "CR-ICS-DISCO-001",
+     "instructions": "Run the simulated step: enumerating OT assets and active connections on the control network.",
+     "observe": "Expected telemetry: OT-segment scan alert; new connection flows; device identification probes."
+    },
+    {
+     "title": "Passive OT sniffing and device info discovery",
+     "module_id": "CR-ICS-DISCO-002",
+     "instructions": "Run the simulated step: passively sniffing the HMI/PLC segment and reading device information fields.",
+     "observe": "Expected telemetry: SPAN/tap capture; no active probes; protocol decode of device banners."
+    },
+    {
+     "title": "Enumerate PLC points and tags",
+     "module_id": "CR-ICS-COLL-001",
+     "instructions": "Run the simulated step: enumerating PLC points and tags to map the controlled process.",
+     "observe": "Expected telemetry: tag/point read bursts; project-file access; address-space enumeration."
+    },
+    {
+     "title": "Upload the PLC program (logic theft)",
+     "module_id": "CR-ICS-COLL-003",
+     "instructions": "Run the simulated step: uploading the PLC program to capture and study the control logic.",
+     "observe": "Expected telemetry: program upload; large read from controller; EWS project export."
+    },
+    {
+     "title": "Exfiltrate proprietary process data",
+     "module_id": "CR-ICS-IMP-005",
+     "instructions": "Run the simulated step: exfiltrating proprietary operational information (recipes, logic, process data).",
+     "observe": "Expected telemetry: bulk historian export; recipe/logic egress; OT->IT->out transfer."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What does enumerating 'points and tags' give an attacker?",
+     "options": [
+      "A map of the process to manipulate later",
+      "Admin on the HMI",
+      "A firmware update"
+     ],
+     "answer": 0,
+     "explain": "Point/tag identification (T0861) maps the controlled process."
+    },
+    {
+     "q": "Uploading the PLC program lets the attacker...",
+     "options": [
+      "Study and later sabotage the control logic",
+      "Reboot the historian",
+      "Patch the relay"
+     ],
+     "answer": 0,
+     "explain": "Program upload (T0845) captures the logic for analysis."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-GENERIC-PURDUE-PIVOT",
+  "name": "IT-to-OT pivot across the Purdue boundary",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "intermediate",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-WATER",
+  "sector": "cross-sector",
+  "matrix": "ics",
+  "team_objective": "Cross from IT into the OT cell and issue a control command.  Blue: Detect the Purdue-boundary crossing and the first unauthorized write.",
+  "technique_ids": [
+   "T0883",
+   "T0859",
+   "T0886",
+   "T0843",
+   "T0867",
+   "T0869",
+   "T0885",
+   "T0855"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-004",
+   "CR-ICS-LM-001",
+   "CR-ICS-LM-002",
+   "CR-ICS-C2-001",
+   "CR-ICS-IPC-001"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Cross from IT into the OT cell and issue a control command.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the Purdue-boundary crossing and the first unauthorized write.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "The Purdue model exists to keep IT and OT apart. This drill walks a realistic boundary crossing - exposed device, valid-account pivot, tool transfer, OT-protocol C2 - ending in a control command.",
+   "concepts": [
+    "The Purdue model segments IT (L4/5) from OT (L0-L3) with a DMZ (L3.5).",
+    "Most OT intrusions pivot through valid accounts (T0859), not exploits.",
+    "The boundary crossing itself is the highest-value detection point."
+   ],
+   "steps": [
+    {
+     "title": "Internet-accessible PLC reached directly",
+     "module_id": "CR-ICS-IA-004",
+     "instructions": "Run the simulated step: reaching an internet-exposed PLC directly on its fieldbus port.",
+     "observe": "Expected telemetry: inbound to PLC port; Shodan-style banner grab; no auth on controller."
+    },
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Transfer tooling and download a program to the cell",
+     "module_id": "CR-ICS-LM-002",
+     "instructions": "Run the simulated step: transferring tooling laterally and downloading a program toward the controller.",
+     "observe": "Expected telemetry: lateral tool transfer; program download to EWS/PLC; staging directory on EWS."
+    },
+    {
+     "title": "Command and control over an OT protocol/port",
+     "module_id": "CR-ICS-C2-001",
+     "instructions": "Run the simulated step: beaconing to C2 over a standard OT application-layer protocol and commonly used port.",
+     "observe": "Expected telemetry: beacon-like OT flows; commonly used port misuse; proxied control traffic."
+    },
+    {
+     "title": "Unauthorized command message (Modbus/DNP3 write)",
+     "module_id": "CR-ICS-IPC-001",
+     "instructions": "Run the simulated step: sending an unauthorized Modbus/DNP3 command to write a coil/register.",
+     "observe": "Expected telemetry: unauthorized write to coil/register; command from non-HMI host; out-of-range write."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What is the OT DMZ (Purdue Level 3.5) for?",
+     "options": [
+      "Brokering IT<->OT traffic so they never connect directly",
+      "Running the PLCs",
+      "Hosting email"
+     ],
+     "answer": 0,
+     "explain": "L3.5 is the enforced buffer between enterprise and control networks."
+    },
+    {
+     "q": "Where is the best place to detect an IT->OT intrusion?",
+     "options": [
+      "At the Purdue boundary crossing",
+      "On the public website",
+      "In the badge system"
+     ],
+     "answer": 0,
+     "explain": "The cross-zone session into OT is the pivotal, high-signal event."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-WATER-ALARM-BLIND",
+  "name": "Alarm suppression and denial of view",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "intermediate",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-WATER",
+  "sector": "water",
+  "matrix": "ics",
+  "team_objective": "Blind the operator by suppressing alarms and spoofing the view, then take control.  Blue: Spot the alarm-config change and the HMI-vs-ground-truth divergence.",
+  "technique_ids": [
+   "T0859",
+   "T0886",
+   "T0878",
+   "T0838",
+   "T0856",
+   "T0872",
+   "T0804",
+   "T0803",
+   "T0827"
+  ],
+  "module_ids": [
+   "CR-ICS-LM-001",
+   "CR-ICS-IRF-001",
+   "CR-ICS-EVA-001",
+   "CR-ICS-IRF-002",
+   "CR-ICS-IMP-004"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Blind the operator by suppressing alarms and spoofing the view, then take control.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Spot the alarm-config change and the HMI-vs-ground-truth divergence.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Attackers routinely blind the operator before acting. This drill chains alarm suppression, reporting blocks, and spoofed values so the operator cannot see or react to the manipulation.",
+   "concepts": [
+    "Modifying alarm settings (T0838) and suppressing alarms (T0878) blind operators.",
+    "Denial/loss of view comes from spoofed reporting (T0856) and blocked messages (T0804).",
+    "Ground-truth comparison is the defender's counter to a lying HMI."
+   ],
+   "steps": [
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Suppress operator alarms",
+     "module_id": "CR-ICS-IRF-001",
+     "instructions": "Run the simulated step: suppressing and reconfiguring operator alarms ahead of a process attack.",
+     "observe": "Expected telemetry: alarm-config change; missing expected alarms; alarm flood then silence."
+    },
+    {
+     "title": "Spoof reporting messages and remove indicators",
+     "module_id": "CR-ICS-EVA-001",
+     "instructions": "Run the simulated step: spoofing reporting messages to the HMI and clearing host indicators.",
+     "observe": "Expected telemetry: HMI value vs. ground-truth mismatch; cleared OT logs; frozen trend."
+    },
+    {
+     "title": "Block reporting and command messages",
+     "module_id": "CR-ICS-IRF-002",
+     "instructions": "Run the simulated step: blocking reporting and command messages between SCADA and field devices.",
+     "observe": "Expected telemetry: dropped reporting messages; command timeouts; stale SCADA points."
+    },
+    {
+     "title": "Operator loses control of the process",
+     "module_id": "CR-ICS-IMP-004",
+     "instructions": "Run the simulated step: causing loss of control so operator commands no longer affect the process.",
+     "observe": "Expected telemetry: commands rejected/ignored; runaway process; operator intervention fails."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why suppress alarms and spoof the view together?",
+     "options": [
+      "So the operator neither sees nor is warned of the attack",
+      "To speed up polling",
+      "To save disk"
+     ],
+     "answer": 0,
+     "explain": "Combined, they remove both the warning and the visible evidence."
+    },
+    {
+     "q": "How does a defender counter a spoofed HMI?",
+     "options": [
+      "Compare HMI values against independent ground truth",
+      "Reboot the HMI",
+      "Trust the trend line"
+     ],
+     "answer": 0,
+     "explain": "Independent ground truth exposes manipulation of view."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-POWER-FIRMWARE-IMPLANT",
+  "name": "Firmware implant and persistence on a relay",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Implant malicious firmware on a protection relay and persist across reboots.  Blue: Detect firmware drift and the integrity failure on the relay.",
+  "technique_ids": [
+   "T0822",
+   "T0859",
+   "T0886",
+   "T0839",
+   "T0857",
+   "T0851",
+   "T0816"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-002",
+   "CR-ICS-LM-001",
+   "CR-ICS-PER-001",
+   "CR-ICS-EVA-002",
+   "CR-ICS-IRF-003"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Implant malicious firmware on a protection relay and persist across reboots.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect firmware drift and the integrity failure on the relay.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Durable OT persistence lives in firmware. This drill flashes a malicious module/system firmware to a relay, hides it with a rootkit, and survives restarts - the hardest foothold to find and remove.",
+   "concepts": [
+    "Firmware (T0839/T0857) is durable persistence that survives reimaging the EWS.",
+    "A controller rootkit (T0851) hides malicious logic from the engineer.",
+    "Firmware version/checksum drift is the detection anchor."
+   ],
+   "steps": [
+    {
+     "title": "Abuse exposed remote access into OT",
+     "module_id": "CR-ICS-IA-002",
+     "instructions": "Run the simulated step: logging in through an exposed remote-access service that bridges into the OT DMZ.",
+     "observe": "Expected telemetry: VPN/RDP into OT DMZ; off-hours engineer login; jump-host session."
+    },
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Implant malicious controller firmware",
+     "module_id": "CR-ICS-PER-001",
+     "instructions": "Run the simulated step: flashing malicious module/system firmware to persist on the controller.",
+     "observe": "Expected telemetry: firmware version drift; out-of-window flash; checksum mismatch."
+    },
+    {
+     "title": "PLC/firmware rootkit",
+     "module_id": "CR-ICS-EVA-002",
+     "instructions": "Run the simulated step: installing a rootkit on the controller to hide malicious logic.",
+     "observe": "Expected telemetry: firmware integrity failure; hidden logic blocks; diagnostic inconsistencies."
+    },
+    {
+     "title": "Force a controller restart/shutdown",
+     "module_id": "CR-ICS-IRF-003",
+     "instructions": "Run the simulated step: forcing a restart/shutdown of the controller.",
+     "observe": "Expected telemetry: unexpected PLC restart; cold-start logs; process trip."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why is firmware a favoured OT persistence location?",
+     "options": [
+      "It survives reboots and EWS reimaging",
+      "It is easy to patch",
+      "It is on the internet"
+     ],
+     "answer": 0,
+     "explain": "Firmware persistence (T0839/T0857) outlives host cleanup."
+    },
+    {
+     "q": "What is the detection anchor for a firmware implant?",
+     "options": [
+      "Firmware version/checksum drift",
+      "A new email rule",
+      "A DNS query"
+     ],
+     "answer": 0,
+     "explain": "Integrity/version drift on the controller flags the implant."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-MFG-BRUTE-IO",
+  "name": "Brute-force I/O to force an effect",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "intermediate",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-MFG",
+  "sector": "manufacturing",
+  "matrix": "ics",
+  "team_objective": "Hunt for an exploitable I/O point by brute force and seize control.  Blue: Detect rapid I/O toggling and actuator chatter before damage.",
+  "technique_ids": [
+   "T0859",
+   "T0886",
+   "T0861",
+   "T0806",
+   "T0831",
+   "T0827"
+  ],
+  "module_ids": [
+   "CR-ICS-LM-001",
+   "CR-ICS-COLL-001",
+   "CR-ICS-IPC-005",
+   "CR-ICS-IPC-003",
+   "CR-ICS-IMP-004"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Hunt for an exploitable I/O point by brute force and seize control.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect rapid I/O toggling and actuator chatter before damage.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "When the attacker lacks the logic, they probe it: brute-forcing I/O points to find one that produces an effect, then manipulating control. Noisy, but effective against weakly monitored cells.",
+   "concepts": [
+    "Brute force I/O (T0806) toggles points to discover an effect.",
+    "Manipulation of control (T0831) follows once a useful point is found.",
+    "Rapid I/O chatter is a loud, catchable signal."
+   ],
+   "steps": [
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Enumerate PLC points and tags",
+     "module_id": "CR-ICS-COLL-001",
+     "instructions": "Run the simulated step: enumerating PLC points and tags to map the controlled process.",
+     "observe": "Expected telemetry: tag/point read bursts; project-file access; address-space enumeration."
+    },
+    {
+     "title": "Brute force I/O",
+     "module_id": "CR-ICS-IPC-005",
+     "instructions": "Run the simulated step: brute-forcing I/O points to find and force an effect on the process.",
+     "observe": "Expected telemetry: rapid I/O toggling; actuator chatter; wear/trip conditions."
+    },
+    {
+     "title": "Manipulate control of the process",
+     "module_id": "CR-ICS-IPC-003",
+     "instructions": "Run the simulated step: manipulating control of the process by driving actuators directly.",
+     "observe": "Expected telemetry: actuator commands without operator; control loop override; manual->auto flips."
+    },
+    {
+     "title": "Operator loses control of the process",
+     "module_id": "CR-ICS-IMP-004",
+     "instructions": "Run the simulated step: causing loss of control so operator commands no longer affect the process.",
+     "observe": "Expected telemetry: commands rejected/ignored; runaway process; operator intervention fails."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What does 'brute force I/O' look like on the wire?",
+     "options": [
+      "Rapid toggling of I/O points / actuator chatter",
+      "A single login",
+      "A slow file copy"
+     ],
+     "answer": 0,
+     "explain": "Brute force I/O (T0806) produces rapid, abnormal point activity."
+    },
+    {
+     "q": "Why is brute-force I/O risky for the attacker?",
+     "options": [
+      "It is noisy and easily detected if monitored",
+      "It is undetectable",
+      "It patches the PLC"
+     ],
+     "answer": 0,
+     "explain": "The point activity is loud - a well-monitored cell will see it."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-POWER-DESTRUCTIVE",
+  "name": "Destructive wiper against EWS and historian",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Wipe the engineering workstation and historian to hamper control and recovery.  Blue: Detect mass deletion and the historian gap; preserve recovery capability.",
+  "technique_ids": [
+   "T0822",
+   "T0859",
+   "T0886",
+   "T0809",
+   "T0804",
+   "T0803",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-002",
+   "CR-ICS-LM-001",
+   "CR-ICS-IRF-004",
+   "CR-ICS-IRF-002",
+   "CR-ICS-IMP-001"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Wipe the engineering workstation and historian to hamper control and recovery.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect mass deletion and the historian gap; preserve recovery capability.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "The Industroyer tail: after the outage, a wiper destroys the EWS and historian to slow recovery. Learn why OT recovery (backups, offline logic copies) is a defensive control, not just an IT one.",
+   "concepts": [
+    "Data destruction (T0809) targets the EWS/historian to impede recovery.",
+    "Loss of availability (T0826) plus destroyed tooling extends the outage.",
+    "Offline logic/firmware backups are the recovery control that matters in OT."
+   ],
+   "steps": [
+    {
+     "title": "Abuse exposed remote access into OT",
+     "module_id": "CR-ICS-IA-002",
+     "instructions": "Run the simulated step: logging in through an exposed remote-access service that bridges into the OT DMZ.",
+     "observe": "Expected telemetry: VPN/RDP into OT DMZ; off-hours engineer login; jump-host session."
+    },
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Wipe the EWS/historian (destructive)",
+     "module_id": "CR-ICS-IRF-004",
+     "instructions": "Run the simulated step: destroying data on the engineering workstation and historian.",
+     "observe": "Expected telemetry: mass file deletion; historian gap; EWS unbootable."
+    },
+    {
+     "title": "Block reporting and command messages",
+     "module_id": "CR-ICS-IRF-002",
+     "instructions": "Run the simulated step: blocking reporting and command messages between SCADA and field devices.",
+     "observe": "Expected telemetry: dropped reporting messages; command timeouts; stale SCADA points."
+    },
+    {
+     "title": "Loss of availability / denial of service",
+     "module_id": "CR-ICS-IMP-001",
+     "instructions": "Run the simulated step: causing loss of availability by denying the control system (grid/plant outage).",
+     "observe": "Expected telemetry: process stop; SCADA unreachable; sustained outage."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why wipe the EWS and historian after an outage?",
+     "options": [
+      "To slow detection and recovery",
+      "To speed up the PLC",
+      "To patch relays"
+     ],
+     "answer": 0,
+     "explain": "Destroying tooling/records (T0809) hampers investigation and restoration."
+    },
+    {
+     "q": "What limits the damage of an OT wiper?",
+     "options": [
+      "Offline backups of logic/firmware and configs",
+      "A faster HMI",
+      "More alarms"
+     ],
+     "answer": 0,
+     "explain": "Recoverability (offline copies) is the OT counter to destruction."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-WATER-MITM",
+  "name": "Adversary-in-the-middle on the control channel",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "intermediate",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-WATER",
+  "sector": "water",
+  "matrix": "ics",
+  "team_objective": "Insert a MITM on the HMI<->PLC link to read and inject commands.  Blue: Detect the ARP/MAC anomalies and the injected command.",
+  "technique_ids": [
+   "T0859",
+   "T0886",
+   "T0830",
+   "T0856",
+   "T0872",
+   "T0855",
+   "T0827"
+  ],
+  "module_ids": [
+   "CR-ICS-LM-001",
+   "CR-ICS-COLL-002",
+   "CR-ICS-EVA-001",
+   "CR-ICS-IPC-001",
+   "CR-ICS-IMP-004"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Insert a MITM on the HMI<->PLC link to read and inject commands.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the ARP/MAC anomalies and the injected command.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "A MITM on the control channel gives the attacker both eyes and hands: read process state and inject commands while feeding the operator a spoofed view. A classic OT collection-plus-impact chain.",
+   "concepts": [
+    "Adversary-in-the-middle (T0830) on the HMI/PLC link enables view and command control.",
+    "ARP anomalies and duplicated MACs on the OT LAN are the network tell.",
+    "MITM pairs naturally with spoofed reporting (T0856) and unauthorized commands (T0855)."
+   ],
+   "steps": [
+    {
+     "title": "Pivot IT->OT with valid accounts and remote services",
+     "module_id": "CR-ICS-LM-001",
+     "instructions": "Run the simulated step: pivoting from IT into OT using valid accounts over remote services.",
+     "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
+    },
+    {
+     "title": "Adversary-in-the-middle on the HMI<->PLC channel",
+     "module_id": "CR-ICS-COLL-002",
+     "instructions": "Run the simulated step: inserting adversary-in-the-middle on the HMI-to-PLC control channel.",
+     "observe": "Expected telemetry: ARP anomalies on OT LAN; duplicated MAC; latency on control link."
+    },
+    {
+     "title": "Spoof reporting messages and remove indicators",
+     "module_id": "CR-ICS-EVA-001",
+     "instructions": "Run the simulated step: spoofing reporting messages to the HMI and clearing host indicators.",
+     "observe": "Expected telemetry: HMI value vs. ground-truth mismatch; cleared OT logs; frozen trend."
+    },
+    {
+     "title": "Unauthorized command message (Modbus/DNP3 write)",
+     "module_id": "CR-ICS-IPC-001",
+     "instructions": "Run the simulated step: sending an unauthorized Modbus/DNP3 command to write a coil/register.",
+     "observe": "Expected telemetry: unauthorized write to coil/register; command from non-HMI host; out-of-range write."
+    },
+    {
+     "title": "Operator loses control of the process",
+     "module_id": "CR-ICS-IMP-004",
+     "instructions": "Run the simulated step: causing loss of control so operator commands no longer affect the process.",
+     "observe": "Expected telemetry: commands rejected/ignored; runaway process; operator intervention fails."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What does a MITM on the HMI<->PLC link give the attacker?",
+     "options": [
+      "Both read access and command injection",
+      "Only read access",
+      "Only a reboot"
+     ],
+     "answer": 0,
+     "explain": "AiTM (T0830) yields eyes (view) and hands (commands)."
+    },
+    {
+     "q": "A network sign of OT MITM is...",
+     "options": [
+      "ARP anomalies / duplicated MAC on the OT LAN",
+      "A new user account",
+      "A DNS TXT record"
+     ],
+     "answer": 0,
+     "explain": "Layer-2 anomalies betray the man in the middle."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-GENERIC-REMOTE-DEVICE",
+  "name": "Internet-exposed controller takeover",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "beginner",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-WATER",
+  "sector": "cross-sector",
+  "matrix": "ics",
+  "team_objective": "Reach an internet-exposed PLC directly and issue a command - no IT foothold.  Blue: Detect inbound traffic to a controller that should never face the internet.",
+  "technique_ids": [
+   "T0883",
+   "T0840",
+   "T0846",
+   "T0861",
+   "T0855",
+   "T0827"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-004",
+   "CR-ICS-DISCO-001",
+   "CR-ICS-COLL-001",
+   "CR-ICS-IPC-001",
+   "CR-ICS-IMP-004"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Reach an internet-exposed PLC directly and issue a command - no IT foothold.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect inbound traffic to a controller that should never face the internet.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Thousands of PLCs are reachable from the internet with no authentication. This drill shows the shortest OT kill chain: find the exposed device, enumerate it, and command it - and why exposure is the root cause.",
+   "concepts": [
+    "Internet-accessible devices (T0883) collapse the kill chain to a few steps.",
+    "No IT compromise is needed when the controller itself is exposed.",
+    "The fix is exposure management: controllers must never face the internet."
+   ],
+   "steps": [
+    {
+     "title": "Internet-accessible PLC reached directly",
+     "module_id": "CR-ICS-IA-004",
+     "instructions": "Run the simulated step: reaching an internet-exposed PLC directly on its fieldbus port.",
+     "observe": "Expected telemetry: inbound to PLC port; Shodan-style banner grab; no auth on controller."
+    },
+    {
+     "title": "OT asset and connection enumeration",
+     "module_id": "CR-ICS-DISCO-001",
+     "instructions": "Run the simulated step: enumerating OT assets and active connections on the control network.",
+     "observe": "Expected telemetry: OT-segment scan alert; new connection flows; device identification probes."
+    },
+    {
+     "title": "Enumerate PLC points and tags",
+     "module_id": "CR-ICS-COLL-001",
+     "instructions": "Run the simulated step: enumerating PLC points and tags to map the controlled process.",
+     "observe": "Expected telemetry: tag/point read bursts; project-file access; address-space enumeration."
+    },
+    {
+     "title": "Unauthorized command message (Modbus/DNP3 write)",
+     "module_id": "CR-ICS-IPC-001",
+     "instructions": "Run the simulated step: sending an unauthorized Modbus/DNP3 command to write a coil/register.",
+     "observe": "Expected telemetry: unauthorized write to coil/register; command from non-HMI host; out-of-range write."
+    },
+    {
+     "title": "Operator loses control of the process",
+     "module_id": "CR-ICS-IMP-004",
+     "instructions": "Run the simulated step: causing loss of control so operator commands no longer affect the process.",
+     "observe": "Expected telemetry: commands rejected/ignored; runaway process; operator intervention fails."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why are internet-exposed PLCs so dangerous?",
+     "options": [
+      "They can be commanded with no IT foothold",
+      "They are faster",
+      "They have better logs"
+     ],
+     "answer": 0,
+     "explain": "Direct exposure (T0883) removes every intermediate step."
+    },
+    {
+     "q": "What is the root-cause fix?",
+     "options": [
+      "Remove controller exposure to the internet",
+      "Add more alarms",
+      "Rotate HMI wallpaper"
+     ],
+     "answer": 0,
+     "explain": "Exposure management - no controller should face the internet."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-POWER-DNP3-BREAKER",
+  "name": "DNP3 substation: trip the breakers (live protocol)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Poll the outstation, then SELECT/OPERATE breaker CROBs over real DNP3 to black out the feeders.  Blue: Detect DNP3 control (OPERATE/COLD RESTART) from a non-master host and the breaker trips.",
+  "technique_ids": [
+   "T0801",
+   "T0861",
+   "T0855",
+   "T0831",
+   "T0816",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-DNP-POLL",
+   "CR-ICS-DNP-OPERATE",
+   "CR-ICS-DNP-RESTART",
+   "CR-ICS-DNP-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Poll the outstation, then SELECT/OPERATE breaker CROBs over real DNP3 to black out the feeders.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect DNP3 control (OPERATE/COLD RESTART) from a non-master host and the breaker trips.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "A focused, hands-on DNP3 drill. Every step is a genuine DNP3/TCP frame against a simulated outstation: an integrity poll, a SELECT-then-OPERATE of a breaker control relay output block (CROB), a cold restart, and feeder trips that collapse the bus. The capture opens in Wireshark and dissects as DNP3.",
+   "concepts": [
+    "DNP3's SELECT-then-OPERATE of a CROB (g12v1) is how a breaker is commanded - and sabotaged (T0855).",
+    "Control provenance is everything: an OPERATE or COLD RESTART from a non-master host is the red flag.",
+    "Tripping feeders de-energizes the bus - loss of availability (T0826), the CRASHOVERRIDE outcome."
+   ],
+   "steps": [
+    {
+     "title": "DNP3 integrity poll of substation points",
+     "module_id": "CR-ICS-DNP-POLL",
+     "instructions": "Run the simulated step: polling DNP3 class-0 data to enumerate substation points.",
+     "observe": "Expected telemetry: DNP3 READ (class 0) from a non-master host; point/tag enumeration; analog/binary object reads."
+    },
+    {
+     "title": "DNP3 SELECT/OPERATE a breaker (CROB)",
+     "module_id": "CR-ICS-DNP-OPERATE",
+     "instructions": "Run the simulated step: issuing a DNP3 SELECT then OPERATE on a breaker control relay output block.",
+     "observe": "Expected telemetry: DNP3 SELECT then OPERATE; CROB (g12v1) control; breaker state change."
+    },
+    {
+     "title": "DNP3 cold restart of the outstation",
+     "module_id": "CR-ICS-DNP-RESTART",
+     "instructions": "Run the simulated step: sending a DNP3 cold restart to reboot the substation outstation.",
+     "observe": "Expected telemetry: DNP3 COLD RESTART (fc 0x0D); outstation reboot; comms/control outage."
+    },
+    {
+     "title": "DNP3 open feeders to cause an outage",
+     "module_id": "CR-ICS-DNP-OUTAGE",
+     "instructions": "Run the simulated step: opening multiple feeder breakers over DNP3 to de-energize the bus.",
+     "observe": "Expected telemetry: multiple breaker trips; bus voltage collapse; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What DNP3 sequence commands a breaker?",
+     "options": [
+      "SELECT then OPERATE a control relay output block (CROB)",
+      "A single READ",
+      "A cold restart"
+     ],
+     "answer": 0,
+     "explain": "SELECT arms the control, OPERATE actuates it - the CROB operate is the breaker command."
+    },
+    {
+     "q": "What is the clearest DNP3 red flag?",
+     "options": [
+      "An OPERATE/COLD RESTART from a host that is not the master",
+      "A class-0 poll",
+      "A link-status request"
+     ],
+     "answer": 0,
+     "explain": "Control provenance - actuation from a non-master source - is the OT tell."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-MFG-SUPPLY-PIVOT",
+  "name": "Engineering workstation to controller program download",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "intermediate",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-MFG",
+  "sector": "manufacturing",
+  "matrix": "ics",
+  "team_objective": "Own the EWS, escalate, and push a malicious program to the controller.  Blue: Detect EWS compromise and the out-of-window program download.",
+  "technique_ids": [
+   "T0865",
+   "T0853",
+   "T0807",
+   "T0890",
+   "T0843",
+   "T0867",
+   "T0821",
+   "T0889"
+  ],
+  "module_ids": [
+   "CR-ICS-IA-001",
+   "CR-ICS-EXE-001",
+   "CR-ICS-PE-001",
+   "CR-ICS-LM-002",
+   "CR-ICS-IPC-004"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Own the EWS, escalate, and push a malicious program to the controller.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect EWS compromise and the out-of-window program download.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "The engineering workstation is the keys to the kingdom in OT. This drill owns the EWS, escalates to engineer rights, and downloads a modified program to the controller - the most common path to deep OT compromise.",
+   "concepts": [
+    "The EWS is the highest-value host in OT: it programs the controllers.",
+    "Program download outside a change window (T0843/T0889) is the key signal.",
+    "Protecting and monitoring the EWS is the single highest-leverage OT control."
+   ],
+   "steps": [
+    {
+     "title": "Spearphish the engineering workstation",
+     "module_id": "CR-ICS-IA-001",
+     "instructions": "Run the simulated step: delivering a spearphishing attachment to the engineering workstation (EWS).",
+     "observe": "Expected telemetry: mail event; EWS process lineage; macro/interpreter launch."
+    },
+    {
+     "title": "Run attacker tooling on the EWS",
+     "module_id": "CR-ICS-EXE-001",
+     "instructions": "Run the simulated step: executing attacker scripts and engineering CLI tooling on the EWS.",
+     "observe": "Expected telemetry: EWS script interpreter; command-line engineering tool; unsigned binary exec."
+    },
+    {
+     "title": "Escalate to engineer rights in the OT zone",
+     "module_id": "CR-ICS-PE-001",
+     "instructions": "Run the simulated step: exploiting the EWS to gain engineering-level privileges in the OT zone.",
+     "observe": "Expected telemetry: local exploit telemetry; privilege change on EWS; token/credential abuse."
+    },
+    {
+     "title": "Transfer tooling and download a program to the cell",
+     "module_id": "CR-ICS-LM-002",
+     "instructions": "Run the simulated step: transferring tooling laterally and downloading a program toward the controller.",
+     "observe": "Expected telemetry: lateral tool transfer; program download to EWS/PLC; staging directory on EWS."
+    },
+    {
+     "title": "Reprogram the controller (TRITON/Stuxnet pattern)",
+     "module_id": "CR-ICS-IPC-004",
+     "instructions": "Run the simulated step: modifying controller tasking and program logic to change plant behaviour.",
+     "observe": "Expected telemetry: controller tasking change; logic/program modification; download outside change window."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why is the engineering workstation the key OT target?",
+     "options": [
+      "It can program the controllers",
+      "It hosts email",
+      "It runs the website"
+     ],
+     "answer": 0,
+     "explain": "The EWS is how controller logic is written - owning it owns the process."
+    },
+    {
+     "q": "What is the signal of a malicious program download?",
+     "options": [
+      "A controller program change outside a change window",
+      "A login at 9am",
+      "A backup job"
+     ],
+     "answer": 0,
+     "explain": "Out-of-window program/tasking changes (T0843/T0889) are the tell."
+    }
+   ]
+  }
+ }
+]
