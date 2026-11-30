@@ -1957,6 +1957,122 @@
   }
  },
  {
+  "id": "CR-ICS-S-POWER-IEC61850-GOOSE",
+  "name": "IEC-61850 GOOSE spoofing: forge the protection trips",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Sniff the GOOSE protection stream, then publish forged GOOSE frames with a higher stNum to trip the breakers.  Blue: Detect the duplicate gocbRef / stNum jump from an unexpected publisher and the forged trips.",
+  "technique_ids": [
+   "T0842",
+   "T0861",
+   "T0856",
+   "T0855",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-G61-SNIFF",
+   "CR-ICS-G61-SPOOF",
+   "CR-ICS-G61-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Sniff the GOOSE protection stream, then publish forged GOOSE frames with a higher stNum to trip the breakers.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the duplicate gocbRef / stNum jump from an unexpected publisher and the forged trips.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "A focused, hands-on IEC-61850 GOOSE drill. GOOSE is the fast layer-2 publish/subscribe protocol that carries protection trips between substation IEDs. Every step is a real GOOSE frame (EtherType 0x88B8, BER-encoded goosePdu): first a passive sniff to learn the control block, then forged frames with a manipulated state number (stNum) that subscribers accept over the legitimate publisher - opening the breakers and collapsing the bus. The capture dissects as GOOSE in Wireshark.",
+   "concepts": [
+    "GOOSE carries protection signals as fast layer-2 multicast; subscribers trust the highest stNum they see.",
+    "GOOSE spoofing forges a frame with a higher stNum for the same gocbRef, overriding the real IED (T0856).",
+    "The tell is a stNum jump or a duplicate gocbRef from a second (attacker) publisher/MAC."
+   ],
+   "steps": [
+    {
+     "title": "GOOSE sniffing of protection signalling",
+     "module_id": "CR-ICS-G61-SNIFF",
+     "instructions": "Run the simulated step: sniffing IEC-61850 GOOSE frames to learn the protection control block.",
+     "observe": "Expected telemetry: IEC-61850 GOOSE frames (EtherType 0x88B8); gocbRef/datSet enumeration; stNum/sqNum observation."
+    },
+    {
+     "title": "GOOSE spoofing: forge a protection trip",
+     "module_id": "CR-ICS-G61-SPOOF",
+     "instructions": "Run the simulated step: publishing a forged GOOSE trip with a manipulated state number (stNum).",
+     "observe": "Expected telemetry: forged GOOSE with a higher stNum; duplicate gocbRef from two publishers; breaker trip."
+    },
+    {
+     "title": "GOOSE spoofing to black out the feeders",
+     "module_id": "CR-ICS-G61-OUTAGE",
+     "instructions": "Run the simulated step: forging GOOSE trips for multiple feeders to de-energize the bus.",
+     "observe": "Expected telemetry: forged GOOSE trips for multiple IEDs; bus voltage collapse; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why does a forged GOOSE with a higher stNum win?",
+     "options": [
+      "Subscribers treat the highest stNum as the newest state and act on it",
+      "GOOSE uses TCP retransmission",
+      "It is encrypted"
+     ],
+     "answer": 0,
+     "explain": "A higher stNum signals a new state; subscribers act on it over the stale legitimate stream."
+    },
+    {
+     "q": "What is the clearest sign of GOOSE spoofing?",
+     "options": [
+      "A stNum jump / duplicate gocbRef from an unexpected publisher (MAC)",
+      "A single heartbeat frame",
+      "A TCP SYN"
+     ],
+     "answer": 0,
+     "explain": "Two publishers for one gocbRef, or an abnormal stNum jump, betrays the forged frame."
+    }
+   ]
+  }
+ },
+ {
   "id": "CR-ICS-S-MFG-SUPPLY-PIVOT",
   "name": "Engineering workstation to controller program download",
   "version": "1.0.0",

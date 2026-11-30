@@ -1712,5 +1712,148 @@
    ]
   },
   "signed": true
+ },
+ {
+  "id": "CR-ICS-G61-SNIFF",
+  "name": "GOOSE sniffing of protection signalling",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0842",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "interface": "nic",
+   "gocb_ref": "string",
+   "appid": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-61850 GOOSE protection IED simulator up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "IEC-61850 GOOSE frames (EtherType 0x88B8)",
+   "gocbRef/datSet enumeration",
+   "stNum/sqNum observation"
+  ],
+  "cleanup": "None required; simulated GOOSE IED is ephemeral and reset per run.",
+  "detection_notes": "Passive GOOSE capture reveals the control-block reference and state numbers an attacker needs to spoof.",
+  "live_protocol": "iec61850-goose",
+  "execution": {
+   "adapter": "goose-sim",
+   "breakers": 2,
+   "gocb": "IED1/LLN0$GO$gcb01",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "sniff",
+     "note": "passively observe the GOOSE protection stream"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-G61-SPOOF",
+  "name": "GOOSE spoofing: forge a protection trip",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0856",
+   "T0855"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "interface": "nic",
+   "gocb_ref": "string",
+   "appid": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-61850 GOOSE protection IED simulator up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "forged GOOSE with a higher stNum",
+   "duplicate gocbRef from two publishers",
+   "breaker trip"
+  ],
+  "cleanup": "None required; simulated GOOSE IED is ephemeral and reset per run.",
+  "detection_notes": "A forged GOOSE with a manipulated (higher) stNum is accepted over the legitimate publisher - GOOSE spoofing.",
+  "live_protocol": "iec61850-goose",
+  "execution": {
+   "adapter": "goose-sim",
+   "breakers": 2,
+   "gocb": "IED1/LLN0$GO$gcb01",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "sniff",
+     "note": "learn the gocbRef and stNum"
+    },
+    {
+     "fn": "spoof_trip",
+     "breakers": [
+      1
+     ],
+     "note": "forge a GOOSE trip (stNum manipulation)"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-G61-OUTAGE",
+  "name": "GOOSE spoofing to black out the feeders",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "interface": "nic",
+   "gocb_ref": "string",
+   "appid": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-61850 GOOSE protection IED simulator up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "forged GOOSE trips for multiple IEDs",
+   "bus voltage collapse",
+   "loss of availability"
+  ],
+  "cleanup": "None required; simulated GOOSE IED is ephemeral and reset per run.",
+  "detection_notes": "Forged GOOSE trips opening multiple breakers collapse the bus - a protection-layer outage.",
+  "live_protocol": "iec61850-goose",
+  "execution": {
+   "adapter": "goose-sim",
+   "breakers": 2,
+   "gocb": "IED1/LLN0$GO$gcb01",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "spoof_trip",
+     "breakers": [
+      1,
+      2
+     ],
+     "note": "forge GOOSE trips for both feeders"
+    }
+   ]
+  },
+  "signed": true
  }
 ]

@@ -372,22 +372,20 @@
    ]
   },
   "T0842": {
-   "tactic": "Discovery",
+   "tactic": "Collection",
    "matrix": "ics",
    "nist_csf": [
-    "ID.AM",
-    "DE.CM"
+    "DE.CM",
+    "DE.AE"
    ],
    "nice": [
     "Control Systems Security Analyst"
    ],
    "cis": [
-    "CIS 1 Inventory of Enterprise Assets",
     "CIS 13 Network Monitoring & Defense"
    ],
    "cae": [
-    "Industrial Control Systems Security",
-    "Network Defense"
+    "Industrial Control Systems Security"
    ]
   },
   "T0843": {
@@ -520,21 +518,22 @@
    ]
   },
   "T0856": {
-   "tactic": "Evasion",
+   "tactic": "Impair Process Control",
    "matrix": "ics",
    "nist_csf": [
-    "DE.CM",
-    "DE.DP"
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
    ],
    "nice": [
-    "Cyber Defense Incident Responder"
+    "Control Systems Security Analyst"
    ],
    "cis": [
-    "CIS 8 Audit Log Management"
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
    ],
    "cae": [
-    "Industrial Control Systems Security",
-    "Network Defense"
+    "Industrial Control Systems Security"
    ]
   },
   "T0857": {
