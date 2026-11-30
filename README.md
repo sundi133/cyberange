@@ -197,10 +197,13 @@ make help             # list all targets
 | FR-14 APIs | `server.py` - REST endpoints for lifecycle, catalog, evidence, scoring |
 | §8 Safety | unsigned/prohibited modules blocked; S2 gated to instructor/admin |
 
-Seeded content: **10 launch scenarios**, **29 signed behavior modules**
-(**16** with real container execution), **25 ATT&CK techniques**,
-**25 detection rules**, **2 topology templates** - exceeding the MVP scope in
-the spec (§10, which called for 7 scenarios and 24 modules).
+Seeded content: **50 scenarios** (36 IT + a 14-drill **OT/SCADA pack**),
+**284 signed behavior modules**, **122 ATT&CK techniques** across both the
+Enterprise and **ATT&CK for ICS** matrices, **55 detection rules**, and
+**5 topology templates** (including 3 Purdue-model OT ranges) - far exceeding
+the MVP scope in the spec (§10, which called for 7 scenarios and 24 modules).
+The OT/SCADA pack and its gap plan are described in
+[OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
 
 ## Roles & auth
 

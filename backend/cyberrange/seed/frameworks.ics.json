@@ -1,0 +1,837 @@
+{
+ "_note": "ATT&CK for ICS (T0xxx) crosswalk overlay, merged into frameworks().techniques.",
+ "techniques": {
+  "T0803": {
+   "tactic": "Inhibit Response Function",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "RS.MI",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0804": {
+   "tactic": "Inhibit Response Function",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "RS.MI",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0806": {
+   "tactic": "Impair Process Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0807": {
+   "tactic": "Execution",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "PR.IP"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management",
+    "CIS 10 Malware Defenses"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0809": {
+   "tactic": "Inhibit Response Function",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "RS.MI",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0814": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0816": {
+   "tactic": "Inhibit Response Function",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "RS.MI",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0821": {
+   "tactic": "Impair Process Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0822": {
+   "tactic": "Initial Access",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 6 Access Control Management",
+    "CIS 12 Network Infrastructure Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0826": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0827": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0830": {
+   "tactic": "Collection",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "DE.AE"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0831": {
+   "tactic": "Impair Process Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0832": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0836": {
+   "tactic": "Impair Process Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0837": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0838": {
+   "tactic": "Inhibit Response Function",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "RS.MI",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0839": {
+   "tactic": "Persistence",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 2 Software Asset Management",
+    "CIS 4 Secure Configuration"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0840": {
+   "tactic": "Discovery",
+   "matrix": "ics",
+   "nist_csf": [
+    "ID.AM",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 1 Inventory of Enterprise Assets",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0842": {
+   "tactic": "Discovery",
+   "matrix": "ics",
+   "nist_csf": [
+    "ID.AM",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 1 Inventory of Enterprise Assets",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0843": {
+   "tactic": "Lateral Movement",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "PR.PT"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 12 Network Infrastructure Management",
+    "CIS 4 Secure Configuration"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0845": {
+   "tactic": "Collection",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "DE.AE"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0846": {
+   "tactic": "Discovery",
+   "matrix": "ics",
+   "nist_csf": [
+    "ID.AM",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 1 Inventory of Enterprise Assets",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0847": {
+   "tactic": "Initial Access",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 6 Access Control Management",
+    "CIS 12 Network Infrastructure Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0851": {
+   "tactic": "Evasion",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "DE.DP"
+   ],
+   "nice": [
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0853": {
+   "tactic": "Execution",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "PR.IP"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management",
+    "CIS 10 Malware Defenses"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0855": {
+   "tactic": "Impair Process Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0856": {
+   "tactic": "Evasion",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "DE.DP"
+   ],
+   "nice": [
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0857": {
+   "tactic": "Persistence",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 2 Software Asset Management",
+    "CIS 4 Secure Configuration"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0859": {
+   "tactic": "Lateral Movement",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "PR.PT"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 12 Network Infrastructure Management",
+    "CIS 4 Secure Configuration"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0861": {
+   "tactic": "Collection",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "DE.AE"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0865": {
+   "tactic": "Initial Access",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 6 Access Control Management",
+    "CIS 12 Network Infrastructure Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0867": {
+   "tactic": "Lateral Movement",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "PR.PT"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 12 Network Infrastructure Management",
+    "CIS 4 Secure Configuration"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0869": {
+   "tactic": "Command and Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "PR.PT"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0872": {
+   "tactic": "Evasion",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "DE.DP"
+   ],
+   "nice": [
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0878": {
+   "tactic": "Inhibit Response Function",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.IP",
+    "RS.MI",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 8 Audit Log Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0879": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0880": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0882": {
+   "tactic": "Impact",
+   "matrix": "ics",
+   "nist_csf": [
+    "RS.MI",
+    "RC.RP",
+    "PR.DS"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Incident Responder"
+   ],
+   "cis": [
+    "CIS 11 Data Recovery"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0883": {
+   "tactic": "Initial Access",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst",
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 6 Access Control Management",
+    "CIS 12 Network Infrastructure Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0885": {
+   "tactic": "Command and Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "PR.PT"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0886": {
+   "tactic": "Lateral Movement",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC",
+    "PR.PT"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 12 Network Infrastructure Management",
+    "CIS 4 Secure Configuration"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0888": {
+   "tactic": "Discovery",
+   "matrix": "ics",
+   "nist_csf": [
+    "ID.AM",
+    "DE.CM"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 1 Inventory of Enterprise Assets",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security",
+    "Network Defense"
+   ]
+  },
+  "T0889": {
+   "tactic": "Impair Process Control",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
+  "T0890": {
+   "tactic": "Privilege Escalation",
+   "matrix": "ics",
+   "nist_csf": [
+    "PR.AC"
+   ],
+   "nice": [
+    "Cyber Defense Analyst"
+   ],
+   "cis": [
+    "CIS 5 Account Management",
+    "CIS 6 Access Control Management"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  }
+ }
+}

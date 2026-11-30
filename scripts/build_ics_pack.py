@@ -1,0 +1,690 @@
+#!/usr/bin/env python3
+"""Generate the OT/SCADA (ATT&CK for ICS) content pack.
+
+ATT&CK for ICS is a *separate* matrix from Enterprise ATT&CK: its own 12
+tactics and its own technique IDs (the T0800 series). Rather than bolt OT
+techniques onto the enterprise seed files, this builds a cohesive, removable
+pack of `*.ics.json` files that the catalog merges in:
+
+    seed/tactics.ics.json      - the 12 ATT&CK-for-ICS tactics (list view, search)
+    seed/topologies.ics.json   - Purdue-model reference ranges (water, power, mfg)
+    seed/modules.ics.json      - signed, simulated OT behaviour modules (T0xxx)
+    seed/scenarios.ics.json    - OT/SCADA drills with learning content
+    seed/frameworks.ics.json   - NIST CSF / NICE / CIS / CAE crosswalk overlay
+
+SAFETY: every module here is a SIMULATION. The execution adapter runs a small
+container that narrates the OT action and the telemetry a defender should see;
+it never speaks a real fieldbus protocol and never touches real plant equipment.
+That is what makes the pack safe to ship and run (safety class S1). Driving real
+or virtual PLCs is a deliberate, later capability - see OT_SCADA_ROADMAP.md.
+
+Re-run after editing to regenerate the JSON:  python3 scripts/build_ics_pack.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+
+SEED = os.path.join(os.path.dirname(__file__), "..", "backend", "cyberrange", "seed")
+
+# ---------------------------------------------------------------- tactics ----
+# The 12 ATT&CK for ICS tactics, in matrix order, each with a representative
+# technique for the tactic filter and the evidence a defender collects.
+ICS_TACTICS = [
+    ("Initial Access", "T0865/T0822", "Reach the OT network from IT, remote access, or removable media",
+     "Remote-access logs, EWS auth events, USB insertion, firewall crossings"),
+    ("Execution", "T0853/T0807", "Run attacker code on an engineering workstation or HMI",
+     "Process creation on EWS/HMI, script interpreters, engineering-tool launches"),
+    ("Persistence", "T0839/T0857", "Survive reboot via firmware, project files, or valid accounts",
+     "Firmware/version drift, project-file changes, new or reused OT accounts"),
+    ("Privilege Escalation", "T0890", "Gain controller- or engineer-level rights in the OT zone",
+     "Privilege changes on EWS/HMI, exploit telemetry"),
+    ("Evasion", "T0856/T0872", "Hide the attack from operators and logs",
+     "Spoofed HMI values vs. ground truth, cleared logs, missing alarms"),
+    ("Discovery", "T0840/T0842", "Enumerate OT assets, connections, points and tags",
+     "Scan/sniff telemetry on OT segments, device-info queries"),
+    ("Lateral Movement", "T0859/T0843", "Move IT->OT and across the cell to reach controllers",
+     "Cross-zone sessions, tool transfer, program downloads"),
+    ("Collection", "T0861/T0830", "Capture process data, logic, and the HMI<->PLC channel",
+     "Program uploads, tag enumeration, MITM on OT links"),
+    ("Command and Control", "T0869/T0885", "Control the foothold over OT-looking traffic",
+     "Beacon-like flows on OT protocols/ports, proxies"),
+    ("Inhibit Response Function", "T0878/T0804", "Stop the system from responding: alarms, reporting, safety",
+     "Suppressed alarms, blocked reporting/command messages, device restarts"),
+    ("Impair Process Control", "T0855/T0836", "Change the physical process via the control system",
+     "Unauthorized writes, setpoint/parameter changes, controller reprogramming"),
+    ("Impact", "T0826/T0880", "Cause loss of control, view, availability, or safety",
+     "Process excursions, operator loss of control/view, safety-system defeat"),
+]
+
+# -------------------------------------------------------------- frameworks ---
+# Per-tactic crosswalk defaults; every ICS technique inherits its tactic's map.
+# Deliberately OT-flavoured (Control Systems roles, ICS CAE unit).
+_FW = {
+    "Initial Access": (["PR.AC", "DE.CM"], ["Control Systems Security Analyst", "Cyber Defense Analyst"],
+                       ["CIS 6 Access Control Management", "CIS 12 Network Infrastructure Management"],
+                       ["Industrial Control Systems Security", "Network Defense"]),
+    "Execution": (["DE.CM", "PR.IP"], ["Cyber Defense Analyst"],
+                  ["CIS 8 Audit Log Management", "CIS 10 Malware Defenses"],
+                  ["Industrial Control Systems Security"]),
+    "Persistence": (["PR.IP", "DE.CM"], ["Control Systems Security Analyst"],
+                    ["CIS 2 Software Asset Management", "CIS 4 Secure Configuration"],
+                    ["Industrial Control Systems Security"]),
+    "Privilege Escalation": (["PR.AC"], ["Cyber Defense Analyst"],
+                             ["CIS 5 Account Management", "CIS 6 Access Control Management"],
+                             ["Industrial Control Systems Security"]),
+    "Evasion": (["DE.CM", "DE.DP"], ["Cyber Defense Incident Responder"],
+                ["CIS 8 Audit Log Management"],
+                ["Industrial Control Systems Security", "Network Defense"]),
+    "Discovery": (["ID.AM", "DE.CM"], ["Control Systems Security Analyst"],
+                  ["CIS 1 Inventory of Enterprise Assets", "CIS 13 Network Monitoring & Defense"],
+                  ["Industrial Control Systems Security", "Network Defense"]),
+    "Lateral Movement": (["PR.AC", "PR.PT"], ["Cyber Defense Analyst"],
+                         ["CIS 12 Network Infrastructure Management", "CIS 4 Secure Configuration"],
+                         ["Industrial Control Systems Security"]),
+    "Collection": (["DE.CM", "DE.AE"], ["Control Systems Security Analyst"],
+                   ["CIS 13 Network Monitoring & Defense"],
+                   ["Industrial Control Systems Security"]),
+    "Command and Control": (["DE.CM", "PR.PT"], ["Cyber Defense Analyst"],
+                            ["CIS 13 Network Monitoring & Defense"],
+                            ["Industrial Control Systems Security", "Network Defense"]),
+    "Inhibit Response Function": (["PR.IP", "RS.MI", "DE.CM"], ["Control Systems Security Analyst"],
+                                  ["CIS 8 Audit Log Management"],
+                                  ["Industrial Control Systems Security"]),
+    "Impair Process Control": (["PR.DS", "DE.AE", "RS.MI"], ["Control Systems Security Analyst"],
+                               ["CIS 4 Secure Configuration", "CIS 13 Network Monitoring & Defense"],
+                               ["Industrial Control Systems Security"]),
+    "Impact": (["RS.MI", "RC.RP", "PR.DS"], ["Control Systems Security Analyst", "Cyber Defense Incident Responder"],
+               ["CIS 11 Data Recovery"],
+               ["Industrial Control Systems Security"]),
+}
+
+# ---------------------------------------------------------------- modules ----
+# (id, name, [technique_ids], tactic, [telemetry], detection_notes, narration)
+_M = [
+    ("DISCO-001", "OT asset and connection enumeration", ["T0840", "T0846"], "Discovery",
+     ["OT-segment scan alert", "new connection flows", "device identification probes"],
+     "Blue should see an unusual host enumerating controllers across the OT VLAN.",
+     "enumerating OT assets and active connections on the control network"),
+    ("DISCO-002", "Passive OT sniffing and device info discovery", ["T0842", "T0888"], "Discovery",
+     ["SPAN/tap capture", "no active probes", "protocol decode of device banners"],
+     "Passive capture leaves little active telemetry - watch for a rogue tap or promiscuous NIC.",
+     "passively sniffing the HMI/PLC segment and reading device information fields"),
+    ("IA-001", "Spearphish the engineering workstation", ["T0865"], "Initial Access",
+     ["mail event", "EWS process lineage", "macro/interpreter launch"],
+     "The engineering workstation opening a lure is the IT->OT bridge; watch EWS mail+process events.",
+     "delivering a spearphishing attachment to the engineering workstation (EWS)"),
+    ("IA-002", "Abuse exposed remote access into OT", ["T0822"], "Initial Access",
+     ["VPN/RDP into OT DMZ", "off-hours engineer login", "jump-host session"],
+     "An external remote service reaching the OT DMZ outside a change window is the tell.",
+     "logging in through an exposed remote-access service that bridges into the OT DMZ"),
+    ("IA-003", "USB-borne payload to the air-gapped PLC network", ["T0847"], "Initial Access",
+     ["USB insertion on EWS", "autorun/removable-media exec", "no network ingress"],
+     "Air-gapped cells are crossed by removable media - correlate USB insert with new EWS processes.",
+     "introducing a payload via removable media to an air-gapped PLC network (Stuxnet pattern)"),
+    ("IA-004", "Internet-accessible PLC reached directly", ["T0883"], "Initial Access",
+     ["inbound to PLC port", "Shodan-style banner grab", "no auth on controller"],
+     "A controller exposed to the internet is reached with no IT foothold at all.",
+     "reaching an internet-exposed PLC directly on its fieldbus port"),
+    ("EXE-001", "Run attacker tooling on the EWS", ["T0853", "T0807"], "Execution",
+     ["EWS script interpreter", "command-line engineering tool", "unsigned binary exec"],
+     "Scripts and CLI engineering tools running on the EWS are high-signal in OT.",
+     "executing attacker scripts and engineering CLI tooling on the EWS"),
+    ("PE-001", "Escalate to engineer rights in the OT zone", ["T0890"], "Privilege Escalation",
+     ["local exploit telemetry", "privilege change on EWS", "token/credential abuse"],
+     "Watch for an EWS account gaining engineering/controller rights it did not have.",
+     "exploiting the EWS to gain engineering-level privileges in the OT zone"),
+    ("PER-001", "Implant malicious controller firmware", ["T0839", "T0857"], "Persistence",
+     ["firmware version drift", "out-of-window flash", "checksum mismatch"],
+     "Firmware/version drift on a controller is a durable-persistence red flag.",
+     "flashing malicious module/system firmware to persist on the controller"),
+    ("LM-001", "Pivot IT->OT with valid accounts and remote services", ["T0859", "T0886"], "Lateral Movement",
+     ["cross-zone session", "shared OT credential reuse", "Purdue-boundary crossing"],
+     "A valid account crossing the Purdue boundary into the cell is the pivot to catch.",
+     "pivoting from IT into OT using valid accounts over remote services"),
+    ("LM-002", "Transfer tooling and download a program to the cell", ["T0843", "T0867"], "Lateral Movement",
+     ["lateral tool transfer", "program download to EWS/PLC", "staging directory on EWS"],
+     "Tool transfer followed by a program download stages the controller attack.",
+     "transferring tooling laterally and downloading a program toward the controller"),
+    ("COLL-001", "Enumerate PLC points and tags", ["T0861"], "Collection",
+     ["tag/point read bursts", "project-file access", "address-space enumeration"],
+     "Mass point/tag identification maps the process the attacker intends to manipulate.",
+     "enumerating PLC points and tags to map the controlled process"),
+    ("COLL-002", "Adversary-in-the-middle on the HMI<->PLC channel", ["T0830"], "Collection",
+     ["ARP anomalies on OT LAN", "duplicated MAC", "latency on control link"],
+     "A MITM on the HMI/PLC link enables both view manipulation and command injection.",
+     "inserting adversary-in-the-middle on the HMI-to-PLC control channel"),
+    ("COLL-003", "Upload the PLC program (logic theft)", ["T0845"], "Collection",
+     ["program upload", "large read from controller", "EWS project export"],
+     "A program upload exfiltrates control logic and reveals how to sabotage the process.",
+     "uploading the PLC program to capture and study the control logic"),
+    ("C2-001", "Command and control over an OT protocol/port", ["T0869", "T0885"], "Command and Control",
+     ["beacon-like OT flows", "commonly used port misuse", "proxied control traffic"],
+     "Beaconing that rides a legitimate OT protocol/port hides among process traffic.",
+     "beaconing to C2 over a standard OT application-layer protocol and commonly used port"),
+    ("EVA-001", "Spoof reporting messages and remove indicators", ["T0856", "T0872"], "Evasion",
+     ["HMI value vs. ground-truth mismatch", "cleared OT logs", "frozen trend"],
+     "Compare what the HMI shows against ground truth; spoofed reporting hides the real state.",
+     "spoofing reporting messages to the HMI and clearing host indicators"),
+    ("EVA-002", "PLC/firmware rootkit", ["T0851"], "Evasion",
+     ["firmware integrity failure", "hidden logic blocks", "diagnostic inconsistencies"],
+     "A controller rootkit hides malicious logic from the engineer's view.",
+     "installing a rootkit on the controller to hide malicious logic"),
+    ("IRF-001", "Suppress operator alarms", ["T0878", "T0838"], "Inhibit Response Function",
+     ["alarm-config change", "missing expected alarms", "alarm flood then silence"],
+     "Modified alarm settings and suppressed alarms blind the operator before impact.",
+     "suppressing and reconfiguring operator alarms ahead of a process attack"),
+    ("IRF-002", "Block reporting and command messages", ["T0804", "T0803"], "Inhibit Response Function",
+     ["dropped reporting messages", "command timeouts", "stale SCADA points"],
+     "Blocked reporting/command messages cut the operator off from the process.",
+     "blocking reporting and command messages between SCADA and field devices"),
+    ("IRF-003", "Force a controller restart/shutdown", ["T0816"], "Inhibit Response Function",
+     ["unexpected PLC restart", "cold-start logs", "process trip"],
+     "An out-of-window device restart/shutdown is a direct availability hit.",
+     "forcing a restart/shutdown of the controller"),
+    ("IRF-004", "Wipe the EWS/historian (destructive)", ["T0809"], "Inhibit Response Function",
+     ["mass file deletion", "historian gap", "EWS unbootable"],
+     "Data destruction on the EWS/historian hampers both control and recovery (Industroyer wiper).",
+     "destroying data on the engineering workstation and historian"),
+    ("IPC-001", "Unauthorized command message (Modbus/DNP3 write)", ["T0855"], "Impair Process Control",
+     ["unauthorized write to coil/register", "command from non-HMI host", "out-of-range write"],
+     "An unauthorized command message from a non-HMI host is the core OT attack primitive.",
+     "sending an unauthorized Modbus/DNP3 command to write a coil/register"),
+    ("IPC-002", "Modify a setpoint or parameter", ["T0836"], "Impair Process Control",
+     ["setpoint change", "parameter drift", "alarm limit edit"],
+     "A changed setpoint/parameter pushes the process toward an unsafe state.",
+     "modifying a controller setpoint/parameter to move the process off-normal"),
+    ("IPC-003", "Manipulate control of the process", ["T0831"], "Impair Process Control",
+     ["actuator commands without operator", "control loop override", "manual->auto flips"],
+     "Direct manipulation of control seizes the process from the operator.",
+     "manipulating control of the process by driving actuators directly"),
+    ("IPC-004", "Reprogram the controller (TRITON/Stuxnet pattern)", ["T0821", "T0889"], "Impair Process Control",
+     ["controller tasking change", "logic/program modification", "download outside change window"],
+     "Modified controller tasking/program is the deepest OT compromise - it changes what the plant does.",
+     "modifying controller tasking and program logic to change plant behaviour"),
+    ("IPC-005", "Brute force I/O", ["T0806"], "Impair Process Control",
+     ["rapid I/O toggling", "actuator chatter", "wear/trip conditions"],
+     "Brute-forcing I/O hunts for an effect and stresses equipment.",
+     "brute-forcing I/O points to find and force an effect on the process"),
+    ("IMP-001", "Loss of availability / denial of service", ["T0826", "T0814"], "Impact",
+     ["process stop", "SCADA unreachable", "sustained outage"],
+     "Loss of availability is the grid/plant outcome - correlate the chain that led to the stop.",
+     "causing loss of availability by denying the control system (grid/plant outage)"),
+    ("IMP-002", "Defeat the safety instrumented system", ["T0880", "T0837"], "Impact",
+     ["SIS in program/bypass mode", "safety trip disabled", "protection logic altered"],
+     "Loss of safety/protection removes the last barrier before physical harm (TRITON).",
+     "defeating the safety instrumented system so protective trips no longer fire"),
+    ("IMP-003", "Physical damage while blinding operators", ["T0879", "T0832"], "Impact",
+     ["equipment out of safe envelope", "HMI shows normal", "physical alarm/trip"],
+     "Manipulation of view + damage to property is the Stuxnet outcome - the HMI lies while equipment is harmed.",
+     "driving equipment to damage while the HMI shows a normal, manipulated view"),
+    ("IMP-004", "Operator loses control of the process", ["T0827"], "Impact",
+     ["commands rejected/ignored", "runaway process", "operator intervention fails"],
+     "Loss of control means operator commands no longer reach or move the process.",
+     "causing loss of control so operator commands no longer affect the process"),
+    ("IMP-005", "Exfiltrate proprietary process data", ["T0882"], "Impact",
+     ["bulk historian export", "recipe/logic egress", "OT->IT->out transfer"],
+     "Theft of operational information (recipes, logic, process data) is a quieter OT impact.",
+     "exfiltrating proprietary operational information (recipes, logic, process data)"),
+]
+
+
+def build_module(mid, name, techniques, tactic, telemetry, detection, narration):
+    narration_sh = (
+        f"echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant';"
+        f" echo '[ICS-SIM] tactic: {tactic}';"
+        f" echo '[ICS-SIM] technique(s): {', '.join(techniques)}';"
+        f" echo '[ICS-SIM] action: {narration}';"
+        f" echo '[ICS-SIM] expected defender telemetry: {'; '.join(telemetry)}';"
+        f" echo '[ICS-SIM] complete'")
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"target_zone": "enum[l0,l1,l2,l3,l3.5]", "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"},
+        "preconditions": ["Range READY", "OT simulation targets healthy"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated OT action writes no persistent state.",
+        "detection_notes": detection,
+        "execution": {
+            "adapter": "docker",
+            "image": "alpine:3.19",
+            "network": "none",
+            "cmd": ["sh", "-c", narration_sh],
+        },
+        "signed": True,
+    }
+
+
+# -------------------------------------------------------------- topologies ---
+def _vm(name, zone, os_, image, cpu=2, ram=4):
+    return {"name": name, "zone": zone, "os": os_, "image": image, "cpu": cpu, "ram_gb": ram}
+
+
+ICS_TOPOLOGIES = [
+    {
+        "id": "TOPO-ICS-WATER",
+        "name": "Water/wastewater plant (Purdue L0-L4)",
+        "version": "1.0.0",
+        "description": "Reference OT range for a water/wastewater site: field sensors and pumps (L0), "
+                       "PLCs (L1), HMI/SCADA (L2), historian and engineering workstation (L3), an OT DMZ "
+                       "(L3.5) and the enterprise (L4). PLC/HMI are simulators.",
+        "vms": [
+            _vm("attacker", "red", "linux", "kali-hardened:1.0"),
+            _vm("ews", "purdue-l3", "windows", "ews-win-eng:1.0", ram=6),
+            _vm("historian", "purdue-l3", "windows", "historian:1.0", ram=6),
+            _vm("ot-dmz-jump", "purdue-l3.5", "linux", "jump-host:1.0"),
+            _vm("scada-hmi", "purdue-l2", "windows", "scada-hmi-sim:1.0", ram=6),
+            _vm("plc-pumps", "purdue-l1", "linux", "plc-sim:1.0"),
+            _vm("plc-chem", "purdue-l1", "linux", "plc-sim:1.0"),
+            _vm("field-io", "purdue-l0", "linux", "field-io-sim:1.0"),
+            _vm("sec-console", "security", "linux", "wazuh-suricata-zeek-ot:1.0", cpu=4, ram=8),
+        ],
+        "networks": [
+            {"name": "enterprise-lan", "type": "isolated", "cidr": "10.40.4.0/24"},
+            {"name": "ot-dmz", "type": "isolated", "cidr": "10.40.35.0/24"},
+            {"name": "ot-cell", "type": "isolated", "cidr": "10.40.1.0/24"},
+            {"name": "mgmt", "type": "control-plane-only", "cidr": "10.99.0.0/24"},
+        ],
+        "identities": ["operator@plant.local", "engineer@plant.local", "svc-historian@plant.local"],
+        "resource_limits": {"total_cpu": 20, "total_ram_gb": 45},
+        "egress": "default-deny",
+    },
+    {
+        "id": "TOPO-ICS-POWER",
+        "name": "Electrical substation (IEC 61850 / IEC-104)",
+        "version": "1.0.0",
+        "description": "Reference OT range for an electrical substation: protection relays and RTUs (L1), "
+                       "substation SCADA/HMI (L2), engineering workstation and gateway (L3), OT DMZ (L3.5). "
+                       "Models the CRASHOVERRIDE/Industroyer target. Relays/RTUs are simulators.",
+        "vms": [
+            _vm("attacker", "red", "linux", "kali-hardened:1.0"),
+            _vm("ews", "purdue-l3", "windows", "ews-win-eng:1.0", ram=6),
+            _vm("substation-gw", "purdue-l3.5", "linux", "iec-gateway-sim:1.0"),
+            _vm("scada-hmi", "purdue-l2", "windows", "scada-hmi-sim:1.0", ram=6),
+            _vm("rtu-104", "purdue-l1", "linux", "rtu-iec104-sim:1.0"),
+            _vm("relay-61850", "purdue-l1", "linux", "relay-iec61850-sim:1.0"),
+            _vm("sec-console", "security", "linux", "wazuh-suricata-zeek-ot:1.0", cpu=4, ram=8),
+        ],
+        "networks": [
+            {"name": "ot-dmz", "type": "isolated", "cidr": "10.41.35.0/24"},
+            {"name": "substation-lan", "type": "isolated", "cidr": "10.41.1.0/24"},
+            {"name": "mgmt", "type": "control-plane-only", "cidr": "10.99.0.0/24"},
+        ],
+        "identities": ["operator@grid.local", "protection-eng@grid.local"],
+        "resource_limits": {"total_cpu": 16, "total_ram_gb": 36},
+        "egress": "default-deny",
+    },
+    {
+        "id": "TOPO-ICS-MFG",
+        "name": "Manufacturing cell with safety system (SIS)",
+        "version": "1.0.0",
+        "description": "Reference OT range for a manufacturing/process cell including a safety instrumented "
+                       "system (SIS): PLCs and a safety controller (L1), HMI (L2), engineering workstation (L3). "
+                       "Models the TRITON/TRISIS safety-system target. Controllers are simulators.",
+        "vms": [
+            _vm("attacker", "red", "linux", "kali-hardened:1.0"),
+            _vm("ews", "purdue-l3", "windows", "ews-win-eng:1.0", ram=6),
+            _vm("scada-hmi", "purdue-l2", "windows", "scada-hmi-sim:1.0", ram=6),
+            _vm("plc-process", "purdue-l1", "linux", "plc-sim:1.0"),
+            _vm("sis-controller", "purdue-l1", "linux", "sis-safety-sim:1.0"),
+            _vm("sec-console", "security", "linux", "wazuh-suricata-zeek-ot:1.0", cpu=4, ram=8),
+        ],
+        "networks": [
+            {"name": "cell-lan", "type": "isolated", "cidr": "10.42.1.0/24"},
+            {"name": "safety-lan", "type": "isolated", "cidr": "10.42.2.0/24"},
+            {"name": "mgmt", "type": "control-plane-only", "cidr": "10.99.0.0/24"},
+        ],
+        "identities": ["operator@mfg.local", "safety-eng@mfg.local"],
+        "resource_limits": {"total_cpu": 16, "total_ram_gb": 34},
+        "egress": "default-deny",
+    },
+]
+
+
+# --------------------------------------------------------------- scenarios ---
+def M(mid):
+    return f"CR-ICS-{mid}"
+
+
+# (id, name, sector, difficulty, topology, [module mids], red_obj, blue_obj,
+#  overview, [concepts], [quiz (q, [opts], answer_idx, explain)])
+_S = [
+    ("WATER-UNAUTH", "Unauthorized command: manipulating a water PLC", "water", "beginner", "TOPO-ICS-WATER",
+     ["DISCO-001", "COLL-001", "IPC-001", "IPC-002", "IMP-004"],
+     "Reach a water PLC and move the process off-normal with an unauthorized command.",
+     "Detect the unauthorized write from a non-HMI host and restore safe control.",
+     "The foundational OT attack: an unauthorized command message writes a PLC coil/register, moving a "
+     "real-world process off-normal. Learn why a write from anything but the HMI is the signal that matters.",
+     ["In OT, an unauthorized command message (T0855) is the core sabotage primitive.",
+      "The strongest detection is provenance: which host issued the write, not just the value.",
+      "Loss of control (T0827) means operator commands no longer move the process."],
+     [("What is the clearest sign of an unauthorized OT command?",
+       ["A write to a coil/register from a host that is not the HMI", "An operator logging in", "A trend going flat"], 0,
+       "Provenance - a control write from a non-HMI host - is the OT tell."),
+      ("Which ATT&CK-for-ICS tactic does 'move the process off-normal' belong to?",
+       ["Impair Process Control", "Reconnaissance", "Exfiltration"], 0,
+       "Changing the physical process via the control system is Impair Process Control.")]),
+
+    ("POWER-CRASHOVERRIDE", "CRASHOVERRIDE: substation protocol attack", "power", "advanced", "TOPO-ICS-POWER",
+     ["IA-002", "LM-001", "C2-001", "IRF-002", "IRF-003", "IMP-001"],
+     "Reach the substation, speak its protocol, and open breakers to cause an outage.",
+     "Spot the cross-boundary access and blocked reporting before loss of availability.",
+     "Reconstruct the 2016 Ukraine grid attack pattern: remote access into the substation, native protocol "
+     "command messages, blocked reporting, and a forced outage. Learn how IEC-104/61850 misuse looks on the wire.",
+     ["Industroyer spoke grid protocols natively rather than exploiting a CVE.",
+      "Blocked reporting messages (T0804) cut operators off before the outage.",
+      "Loss of availability (T0826) is the grid-level impact to correlate back to the chain."],
+     [("What made CRASHOVERRIDE notable?",
+       ["It spoke native grid protocols (IEC-104/61850)", "It used ransomware", "It needed physical access"], 0,
+       "It abused legitimate protocol command messages, not a memory-corruption exploit."),
+      ("Why block reporting messages before impact?",
+       ["To cut operators off from the process state", "To speed up the PLC", "To patch the RTU"], 0,
+       "Blocking reporting (T0804) blinds operators so they cannot react to the outage.")]),
+
+    ("MFG-TRITON", "TRITON: attacking the safety instrumented system", "manufacturing", "advanced", "TOPO-ICS-MFG",
+     ["IA-001", "LM-001", "COLL-003", "IPC-004", "EVA-002", "IMP-002"],
+     "Reach the safety controller and reprogram it so protective trips no longer fire.",
+     "Detect the controller reprogramming and the SIS leaving its safe mode.",
+     "Reconstruct TRITON/TRISIS: the first malware to target a safety instrumented system. Learn why modifying "
+     "controller tasking (T0821) and defeating safety (T0880) is the most dangerous OT outcome.",
+     ["A safety instrumented system is the last barrier before physical harm.",
+      "Modifying controller tasking/program (T0821/T0889) changes what the plant does.",
+      "Loss of safety/protection (T0880/T0837) removes protective trips."],
+     [("What did TRITON target that made it uniquely dangerous?",
+       ["The safety instrumented system (SIS)", "The email server", "The badge reader"], 0,
+       "It attacked the SIS - the last automated safeguard against physical harm."),
+      ("Which activity is the deepest OT compromise?",
+       ["Reprogramming the controller's logic/tasking", "Scanning the network", "Reading a tag"], 0,
+       "Modifying controller tasking/program changes the plant's actual behaviour.")]),
+
+    ("MFG-STUXNET", "Stuxnet pattern: removable media to sabotage", "manufacturing", "advanced", "TOPO-ICS-MFG",
+     ["IA-003", "IPC-004", "EVA-001", "IMP-003"],
+     "Cross the air gap with removable media and sabotage equipment while the HMI shows normal.",
+     "Catch the USB-borne execution and the HMI-vs-ground-truth mismatch.",
+     "Reconstruct the Stuxnet pattern: removable media crosses the air gap, the controller is reprogrammed, and "
+     "spoofed reporting keeps the HMI showing normal while equipment is driven to damage.",
+     ["Air gaps are crossed by removable media (T0847), not the network.",
+      "Manipulation of view (T0832) makes the HMI lie while damage occurs.",
+      "Damage to property (T0879) is the physical impact."],
+     [("How did Stuxnet cross the air gap?",
+       ["Removable media (USB)", "A phishing email to the PLC", "A cloud API"], 0,
+       "Replication through removable media (T0847) bridged the air-gapped cell."),
+      ("Why spoof the HMI during the attack?",
+       ["So operators see 'normal' while equipment is harmed", "To train the operator", "To back up data"], 0,
+       "Manipulation of view (T0832) hides the real, damaging process state.")]),
+
+    ("POWER-BLACKENERGY", "BlackEnergy: HMI hijack and blind the operator", "power", "intermediate", "TOPO-ICS-POWER",
+     ["IA-001", "LM-001", "IRF-001", "EVA-001", "IMP-004"],
+     "Phish in, reach the HMI, suppress alarms, and take control from the operator.",
+     "Correlate the phish, the alarm suppression, and the loss of control.",
+     "Reconstruct the 2015 Ukraine attack pattern: spearphish to foothold, pivot to the HMI, suppress alarms, and "
+     "operate breakers while the operator is blinded.",
+     ["The 2015 attack began with spearphishing (T0865), not an OT exploit.",
+      "Alarm suppression (T0878) blinds the operator before manipulation.",
+      "Hands-on-keyboard operation of the HMI is a recurring OT attack style."],
+     [("How did the 2015 Ukraine grid attack begin?",
+       ["Spearphishing the IT network", "A zero-day in the PLC", "A supply-chain implant"], 0,
+       "Initial access was spearphishing (T0865); OT was reached by pivoting."),
+      ("What does alarm suppression achieve for the attacker?",
+       ["The operator does not see the attack in time", "Faster PLC scan time", "Encrypted traffic"], 0,
+       "Suppressed alarms (T0878) delay operator response.")]),
+
+    ("WATER-RECON-THEFT", "OT reconnaissance and logic theft", "water", "beginner", "TOPO-ICS-WATER",
+     ["DISCO-001", "DISCO-002", "COLL-001", "COLL-003", "IMP-005"],
+     "Map the OT network, enumerate tags, and steal the control logic.",
+     "Detect passive sniffing, tag enumeration, and the program upload.",
+     "Not every OT attack ends in sabotage. Here the goal is intelligence: enumerate points and tags, upload the "
+     "PLC program, and exfiltrate proprietary process data for a future operation.",
+     ["Discovery in OT means assets, connections, points and tags (T0840/T0861).",
+      "A program upload (T0845) steals the control logic itself.",
+      "Theft of operational information (T0882) is a quiet but serious impact."],
+     [("What does enumerating 'points and tags' give an attacker?",
+       ["A map of the process to manipulate later", "Admin on the HMI", "A firmware update"], 0,
+       "Point/tag identification (T0861) maps the controlled process."),
+      ("Uploading the PLC program lets the attacker...",
+       ["Study and later sabotage the control logic", "Reboot the historian", "Patch the relay"], 0,
+       "Program upload (T0845) captures the logic for analysis.")]),
+
+    ("GENERIC-PURDUE-PIVOT", "IT-to-OT pivot across the Purdue boundary", "cross-sector", "intermediate", "TOPO-ICS-WATER",
+     ["IA-004", "LM-001", "LM-002", "C2-001", "IPC-001"],
+     "Cross from IT into the OT cell and issue a control command.",
+     "Detect the Purdue-boundary crossing and the first unauthorized write.",
+     "The Purdue model exists to keep IT and OT apart. This drill walks a realistic boundary crossing - exposed "
+     "device, valid-account pivot, tool transfer, OT-protocol C2 - ending in a control command.",
+     ["The Purdue model segments IT (L4/5) from OT (L0-L3) with a DMZ (L3.5).",
+      "Most OT intrusions pivot through valid accounts (T0859), not exploits.",
+      "The boundary crossing itself is the highest-value detection point."],
+     [("What is the OT DMZ (Purdue Level 3.5) for?",
+       ["Brokering IT<->OT traffic so they never connect directly", "Running the PLCs", "Hosting email"], 0,
+       "L3.5 is the enforced buffer between enterprise and control networks."),
+      ("Where is the best place to detect an IT->OT intrusion?",
+       ["At the Purdue boundary crossing", "On the public website", "In the badge system"], 0,
+       "The cross-zone session into OT is the pivotal, high-signal event.")]),
+
+    ("WATER-ALARM-BLIND", "Alarm suppression and denial of view", "water", "intermediate", "TOPO-ICS-WATER",
+     ["LM-001", "IRF-001", "EVA-001", "IRF-002", "IMP-004"],
+     "Blind the operator by suppressing alarms and spoofing the view, then take control.",
+     "Spot the alarm-config change and the HMI-vs-ground-truth divergence.",
+     "Attackers routinely blind the operator before acting. This drill chains alarm suppression, reporting blocks, "
+     "and spoofed values so the operator cannot see or react to the manipulation.",
+     ["Modifying alarm settings (T0838) and suppressing alarms (T0878) blind operators.",
+      "Denial/loss of view comes from spoofed reporting (T0856) and blocked messages (T0804).",
+      "Ground-truth comparison is the defender's counter to a lying HMI."],
+     [("Why suppress alarms and spoof the view together?",
+       ["So the operator neither sees nor is warned of the attack", "To speed up polling", "To save disk"], 0,
+       "Combined, they remove both the warning and the visible evidence."),
+      ("How does a defender counter a spoofed HMI?",
+       ["Compare HMI values against independent ground truth", "Reboot the HMI", "Trust the trend line"], 0,
+       "Independent ground truth exposes manipulation of view.")]),
+
+    ("POWER-FIRMWARE-IMPLANT", "Firmware implant and persistence on a relay", "power", "advanced", "TOPO-ICS-POWER",
+     ["IA-002", "LM-001", "PER-001", "EVA-002", "IRF-003"],
+     "Implant malicious firmware on a protection relay and persist across reboots.",
+     "Detect firmware drift and the integrity failure on the relay.",
+     "Durable OT persistence lives in firmware. This drill flashes a malicious module/system firmware to a relay, "
+     "hides it with a rootkit, and survives restarts - the hardest foothold to find and remove.",
+     ["Firmware (T0839/T0857) is durable persistence that survives reimaging the EWS.",
+      "A controller rootkit (T0851) hides malicious logic from the engineer.",
+      "Firmware version/checksum drift is the detection anchor."],
+     [("Why is firmware a favoured OT persistence location?",
+       ["It survives reboots and EWS reimaging", "It is easy to patch", "It is on the internet"], 0,
+       "Firmware persistence (T0839/T0857) outlives host cleanup."),
+      ("What is the detection anchor for a firmware implant?",
+       ["Firmware version/checksum drift", "A new email rule", "A DNS query"], 0,
+       "Integrity/version drift on the controller flags the implant.")]),
+
+    ("MFG-BRUTE-IO", "Brute-force I/O to force an effect", "manufacturing", "intermediate", "TOPO-ICS-MFG",
+     ["LM-001", "COLL-001", "IPC-005", "IPC-003", "IMP-004"],
+     "Hunt for an exploitable I/O point by brute force and seize control.",
+     "Detect rapid I/O toggling and actuator chatter before damage.",
+     "When the attacker lacks the logic, they probe it: brute-forcing I/O points to find one that produces an "
+     "effect, then manipulating control. Noisy, but effective against weakly monitored cells.",
+     ["Brute force I/O (T0806) toggles points to discover an effect.",
+      "Manipulation of control (T0831) follows once a useful point is found.",
+      "Rapid I/O chatter is a loud, catchable signal."],
+     [("What does 'brute force I/O' look like on the wire?",
+       ["Rapid toggling of I/O points / actuator chatter", "A single login", "A slow file copy"], 0,
+       "Brute force I/O (T0806) produces rapid, abnormal point activity."),
+      ("Why is brute-force I/O risky for the attacker?",
+       ["It is noisy and easily detected if monitored", "It is undetectable", "It patches the PLC"], 0,
+       "The point activity is loud - a well-monitored cell will see it.")]),
+
+    ("POWER-DESTRUCTIVE", "Destructive wiper against EWS and historian", "power", "advanced", "TOPO-ICS-POWER",
+     ["IA-002", "LM-001", "IRF-004", "IRF-002", "IMP-001"],
+     "Wipe the engineering workstation and historian to hamper control and recovery.",
+     "Detect mass deletion and the historian gap; preserve recovery capability.",
+     "The Industroyer tail: after the outage, a wiper destroys the EWS and historian to slow recovery. Learn why "
+     "OT recovery (backups, offline logic copies) is a defensive control, not just an IT one.",
+     ["Data destruction (T0809) targets the EWS/historian to impede recovery.",
+      "Loss of availability (T0826) plus destroyed tooling extends the outage.",
+      "Offline logic/firmware backups are the recovery control that matters in OT."],
+     [("Why wipe the EWS and historian after an outage?",
+       ["To slow detection and recovery", "To speed up the PLC", "To patch relays"], 0,
+       "Destroying tooling/records (T0809) hampers investigation and restoration."),
+      ("What limits the damage of an OT wiper?",
+       ["Offline backups of logic/firmware and configs", "A faster HMI", "More alarms"], 0,
+       "Recoverability (offline copies) is the OT counter to destruction.")]),
+
+    ("WATER-MITM", "Adversary-in-the-middle on the control channel", "water", "intermediate", "TOPO-ICS-WATER",
+     ["LM-001", "COLL-002", "EVA-001", "IPC-001", "IMP-004"],
+     "Insert a MITM on the HMI<->PLC link to read and inject commands.",
+     "Detect the ARP/MAC anomalies and the injected command.",
+     "A MITM on the control channel gives the attacker both eyes and hands: read process state and inject commands "
+     "while feeding the operator a spoofed view. A classic OT collection-plus-impact chain.",
+     ["Adversary-in-the-middle (T0830) on the HMI/PLC link enables view and command control.",
+      "ARP anomalies and duplicated MACs on the OT LAN are the network tell.",
+      "MITM pairs naturally with spoofed reporting (T0856) and unauthorized commands (T0855)."],
+     [("What does a MITM on the HMI<->PLC link give the attacker?",
+       ["Both read access and command injection", "Only read access", "Only a reboot"], 0,
+       "AiTM (T0830) yields eyes (view) and hands (commands)."),
+      ("A network sign of OT MITM is...",
+       ["ARP anomalies / duplicated MAC on the OT LAN", "A new user account", "A DNS TXT record"], 0,
+       "Layer-2 anomalies betray the man in the middle.")]),
+
+    ("GENERIC-REMOTE-DEVICE", "Internet-exposed controller takeover", "cross-sector", "beginner", "TOPO-ICS-WATER",
+     ["IA-004", "DISCO-001", "COLL-001", "IPC-001", "IMP-004"],
+     "Reach an internet-exposed PLC directly and issue a command - no IT foothold.",
+     "Detect inbound traffic to a controller that should never face the internet.",
+     "Thousands of PLCs are reachable from the internet with no authentication. This drill shows the shortest OT "
+     "kill chain: find the exposed device, enumerate it, and command it - and why exposure is the root cause.",
+     ["Internet-accessible devices (T0883) collapse the kill chain to a few steps.",
+      "No IT compromise is needed when the controller itself is exposed.",
+      "The fix is exposure management: controllers must never face the internet."],
+     [("Why are internet-exposed PLCs so dangerous?",
+       ["They can be commanded with no IT foothold", "They are faster", "They have better logs"], 0,
+       "Direct exposure (T0883) removes every intermediate step."),
+      ("What is the root-cause fix?",
+       ["Remove controller exposure to the internet", "Add more alarms", "Rotate HMI wallpaper"], 0,
+       "Exposure management - no controller should face the internet.")]),
+
+    ("MFG-SUPPLY-PIVOT", "Engineering workstation to controller program download", "manufacturing", "intermediate", "TOPO-ICS-MFG",
+     ["IA-001", "EXE-001", "PE-001", "LM-002", "IPC-004"],
+     "Own the EWS, escalate, and push a malicious program to the controller.",
+     "Detect EWS compromise and the out-of-window program download.",
+     "The engineering workstation is the keys to the kingdom in OT. This drill owns the EWS, escalates to engineer "
+     "rights, and downloads a modified program to the controller - the most common path to deep OT compromise.",
+     ["The EWS is the highest-value host in OT: it programs the controllers.",
+      "Program download outside a change window (T0843/T0889) is the key signal.",
+      "Protecting and monitoring the EWS is the single highest-leverage OT control."],
+     [("Why is the engineering workstation the key OT target?",
+       ["It can program the controllers", "It hosts email", "It runs the website"], 0,
+       "The EWS is how controller logic is written - owning it owns the process."),
+      ("What is the signal of a malicious program download?",
+       ["A controller program change outside a change window", "A login at 9am", "A backup job"], 0,
+       "Out-of-window program/tasking changes (T0843/T0889) are the tell.")]),
+]
+
+
+def build_scenario(sid, name, sector, difficulty, topology, module_mids,
+                   red_obj, blue_obj, overview, concepts, quiz):
+    module_ids = [M(m) for m in module_mids]
+    techniques = []
+    for m in module_mids:
+        for mod in _M:
+            if mod[0] == m:
+                for t in mod[2]:
+                    if t not in techniques:
+                        techniques.append(t)
+    steps = []
+    for m in module_mids:
+        for mod in _M:
+            if mod[0] == m:
+                steps.append({
+                    "title": mod[1],
+                    "module_id": M(m),
+                    "instructions": f"Run the simulated step: {mod[6]}.",
+                    "observe": f"Expected telemetry: {'; '.join(mod[4])}.",
+                })
+    return {
+        "id": f"CR-ICS-S-{sid}",
+        "name": name,
+        "version": "1.0.0",
+        "mode": "red-blue",
+        "difficulty": difficulty,
+        "duration_min": [60, 120],
+        "topology_id": topology,
+        "sector": sector,
+        "matrix": "ics",
+        "team_objective": f"{red_obj}  Blue: {blue_obj}",
+        "technique_ids": techniques,
+        "module_ids": module_ids,
+        "objectives": [
+            {"role": "red", "text": red_obj, "points": 40},
+            {"role": "blue", "text": blue_obj, "points": 60},
+        ],
+        "injects": [
+            {"at_min": 15, "type": "ops-report", "text": "Control-room operator reports an unexpected process reading."},
+            {"at_min": 40, "type": "escalation", "text": "Shift supervisor escalates a possible safety concern."},
+            {"at_min": 55, "type": "hint", "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."},
+        ],
+        "expected_evidence": [
+            "OT network capture", "EWS/HMI host events", "controller program/parameter state",
+            "alarm/reporting state", "command provenance", "case actions",
+        ],
+        "safety_class": "S1",
+        "learning": {
+            "overview": overview,
+            "concepts": concepts,
+            "steps": steps,
+            "quiz": [
+                {"q": q, "options": opts, "answer": ans, "explain": exp}
+                for (q, opts, ans, exp) in quiz
+            ],
+        },
+    }
+
+
+# ------------------------------------------------------------------ emit -----
+def main():
+    tactics = [
+        {"tactic": t, "attack": a, "lab_behavior": lb, "expected_evidence": ev, "matrix": "ics"}
+        for (t, a, lb, ev) in ICS_TACTICS
+    ]
+    modules = [build_module(*m) for m in _M]
+    scenarios = [build_scenario(*s) for s in _S]
+
+    # Framework overlay: every technique used, mapped via its tactic's defaults.
+    tech_to_tactic = {}
+    for m in _M:
+        for t in m[2]:
+            tech_to_tactic[t] = m[3]
+    fw_techniques = {}
+    for tech, tactic in sorted(tech_to_tactic.items()):
+        nist, nice, cis, cae = _FW[tactic]
+        fw_techniques[tech] = {
+            "tactic": tactic, "matrix": "ics",
+            "nist_csf": nist, "nice": nice, "cis": cis, "cae": cae,
+        }
+    frameworks_overlay = {
+        "_note": "ATT&CK for ICS (T0xxx) crosswalk overlay, merged into frameworks().techniques.",
+        "techniques": fw_techniques,
+    }
+
+    out = {
+        "tactics.ics.json": tactics,
+        "topologies.ics.json": ICS_TOPOLOGIES,
+        "modules.ics.json": modules,
+        "scenarios.ics.json": scenarios,
+        "frameworks.ics.json": frameworks_overlay,
+    }
+    for fname, data in out.items():
+        path = os.path.join(SEED, fname)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=1, ensure_ascii=False)
+            fh.write("\n")
+        n = len(data) if isinstance(data, list) else len(data.get("techniques", data))
+        print(f"wrote {fname}: {n} entries")
+    print(f"\nICS tactics: {len(tactics)}  modules: {len(modules)}  "
+          f"scenarios: {len(scenarios)}  technique maps: {len(fw_techniques)}")
+
+
+if __name__ == "__main__":
+    main()

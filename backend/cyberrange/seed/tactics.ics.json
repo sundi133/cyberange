@@ -1,0 +1,86 @@
+[
+ {
+  "tactic": "Initial Access",
+  "attack": "T0865/T0822",
+  "lab_behavior": "Reach the OT network from IT, remote access, or removable media",
+  "expected_evidence": "Remote-access logs, EWS auth events, USB insertion, firewall crossings",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Execution",
+  "attack": "T0853/T0807",
+  "lab_behavior": "Run attacker code on an engineering workstation or HMI",
+  "expected_evidence": "Process creation on EWS/HMI, script interpreters, engineering-tool launches",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Persistence",
+  "attack": "T0839/T0857",
+  "lab_behavior": "Survive reboot via firmware, project files, or valid accounts",
+  "expected_evidence": "Firmware/version drift, project-file changes, new or reused OT accounts",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Privilege Escalation",
+  "attack": "T0890",
+  "lab_behavior": "Gain controller- or engineer-level rights in the OT zone",
+  "expected_evidence": "Privilege changes on EWS/HMI, exploit telemetry",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Evasion",
+  "attack": "T0856/T0872",
+  "lab_behavior": "Hide the attack from operators and logs",
+  "expected_evidence": "Spoofed HMI values vs. ground truth, cleared logs, missing alarms",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Discovery",
+  "attack": "T0840/T0842",
+  "lab_behavior": "Enumerate OT assets, connections, points and tags",
+  "expected_evidence": "Scan/sniff telemetry on OT segments, device-info queries",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Lateral Movement",
+  "attack": "T0859/T0843",
+  "lab_behavior": "Move IT->OT and across the cell to reach controllers",
+  "expected_evidence": "Cross-zone sessions, tool transfer, program downloads",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Collection",
+  "attack": "T0861/T0830",
+  "lab_behavior": "Capture process data, logic, and the HMI<->PLC channel",
+  "expected_evidence": "Program uploads, tag enumeration, MITM on OT links",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Command and Control",
+  "attack": "T0869/T0885",
+  "lab_behavior": "Control the foothold over OT-looking traffic",
+  "expected_evidence": "Beacon-like flows on OT protocols/ports, proxies",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Inhibit Response Function",
+  "attack": "T0878/T0804",
+  "lab_behavior": "Stop the system from responding: alarms, reporting, safety",
+  "expected_evidence": "Suppressed alarms, blocked reporting/command messages, device restarts",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Impair Process Control",
+  "attack": "T0855/T0836",
+  "lab_behavior": "Change the physical process via the control system",
+  "expected_evidence": "Unauthorized writes, setpoint/parameter changes, controller reprogramming",
+  "matrix": "ics"
+ },
+ {
+  "tactic": "Impact",
+  "attack": "T0826/T0880",
+  "lab_behavior": "Cause loss of control, view, availability, or safety",
+  "expected_evidence": "Process excursions, operator loss of control/view, safety-system defeat",
+  "matrix": "ics"
+ }
+]

@@ -19,8 +19,22 @@ def _load(name: str):
         return json.load(fh)
 
 
+@functools.lru_cache(maxsize=None)
+def _ics_pack(name: str):
+    """Optional ATT&CK-for-ICS (OT/SCADA) content shipped as a cohesive, removable
+    `*.ics.json` pack and merged into the catalog. ICS is a separate ATT&CK matrix
+    (its own 12 tactics and T0xxx techniques), so it lives beside the enterprise
+    seed rather than inside it. Absent file -> empty (pack simply not installed)."""
+    path = SEED_DIR / f"{name}.ics.json"
+    if not path.exists():
+        return {} if name == "frameworks" else []
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
 def tactics() -> list[dict]:
-    return _load("tactics")
+    # Enterprise ATT&CK tactics plus the ATT&CK-for-ICS tactics (OT/SCADA pack).
+    return list(_load("tactics")) + list(_ics_pack("tactics"))
 
 
 @functools.lru_cache(maxsize=None)
@@ -49,9 +63,10 @@ def _imported_modules() -> list[dict]:
 
 
 def modules() -> list[dict]:
-    """Curated seed modules, the shipped imported pack, and any locally staged
-    (imported, unsigned) modules."""
-    return list(_load("modules")) + list(_imported_modules()) + list(_staged_modules())
+    """Curated seed modules, the shipped imported pack, the OT/SCADA (ICS) pack,
+    and any locally staged (imported, unsigned) modules."""
+    return (list(_load("modules")) + list(_imported_modules())
+            + list(_ics_pack("modules")) + list(_staged_modules()))
 
 
 @functools.lru_cache(maxsize=None)
@@ -79,14 +94,15 @@ def _imported_scenarios() -> list[dict]:
 
 
 def scenarios() -> list[dict]:
-    """Curated seed scenarios, the shipped generated drills, and any authored
-    (locally staged) scenarios."""
+    """Curated seed scenarios, the shipped generated drills, the OT/SCADA (ICS)
+    pack, and any authored (locally staged) scenarios."""
     return (list(_load("scenarios")) + list(_imported_scenarios())
-            + list(_staged_scenarios()))
+            + list(_ics_pack("scenarios")) + list(_staged_scenarios()))
 
 
 def topologies() -> list[dict]:
-    return _load("topologies")
+    # Enterprise reference topologies plus the Purdue-model OT ranges (ICS pack).
+    return list(_load("topologies")) + list(_ics_pack("topologies"))
 
 
 def reference() -> dict:
@@ -98,7 +114,17 @@ def detection_rules() -> list[dict]:
 
 
 def frameworks() -> dict:
-    return _load("frameworks")
+    # Enterprise crosswalk, with the ATT&CK-for-ICS technique overlay merged in so
+    # OT/SCADA (T0xxx) techniques count toward NIST CSF / NICE / CIS / CAE coverage.
+    base = _load("frameworks")
+    overlay = _ics_pack("frameworks")
+    if not overlay:
+        return base
+    merged = dict(base)
+    techs = dict(base.get("techniques", {}))
+    techs.update(overlay.get("techniques", {}))
+    merged["techniques"] = techs
+    return merged
 
 
 def technique_frameworks(technique_id: str) -> dict:
