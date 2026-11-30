@@ -10,6 +10,10 @@ IEC 61850 GOOSE + MMS (electric substation), and S7comm (Siemens, manufacturing)
 - each with a process model - plus a pcap writer so each exchange opens in
 Wireshark and dissects as the right protocol. All protocol-expressible OT
 techniques in the pack now run live (see OT_SCADA_ROADMAP.md).
+
+Phase 2 (vplc) adds a *persistent* soft PLC per range: a live Modbus endpoint
+with a continuous physics loop, so an attacker's write stays and the process
+evolves off-normal in real time. It is off by default (CR_VPLC_ENABLED).
 """
 
-from . import dnp3, goose, iec104, mms, modbus, pcap, s7  # noqa: F401
+from . import dnp3, goose, iec104, mms, modbus, pcap, s7, vplc  # noqa: F401

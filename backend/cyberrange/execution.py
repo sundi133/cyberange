@@ -288,21 +288,48 @@ class ModbusSimAdapter:
     _READ_FNS = {"read_coils", "read_holding"}
     _WRITE_FNS = {"write_coil", "write_register", "write_registers", "write_coils"}
 
+    def __init__(self, endpoint=None):
+        # When `endpoint` is set (Phase 2 virtual-PLC tier), the module drives the
+        # range's PERSISTENT soft PLC at (host, port) instead of an ephemeral one:
+        # the write lands and stays, and the PLC's own physics thread carries the
+        # process off-normal over time (shown on the HMI). Otherwise an ephemeral
+        # PLC is spun up for this one run (Phase 1 behavior).
+        self.endpoint = endpoint
+
+    def _read_back(self, host, port, unit) -> dict:
+        """Reconstruct the water-plant HMI snapshot from live Modbus reads."""
+        with _modbus.ModbusClient(host, port, unit=unit) as c:
+            regs, _, _ = c.read_holding(0, 5)
+            coils, _, _ = c.read_coils(0, 2)
+        level = regs[0] if regs else 0
+        return {"pump_run": bool(coils[0]) if coils else False,
+                "discharge_valve": bool(coils[1]) if len(coils) > 1 else False,
+                "tank_level_pct": level, "level_setpoint_pct": regs[1] if len(regs) > 1 else 0,
+                "pump_speed_pct": regs[2] if len(regs) > 2 else 0,
+                "high_level_alarm": level >= 90, "low_level_alarm": level <= 10}
+
     def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
         spec = module.get("execution") or {}
         ops = spec.get("ops") or []
         source = (spec.get("source") or "attacker").lower()
         authorized = source in ("hmi", "operator", "scada")
-        model = _modbus.make_model(spec.get("process_model", "water"))
-        server = _modbus.ModbusServer(model.store, on_write=model.on_write)
-        host, port = server.start()
-        baseline = model.snapshot()
+        unit = int(spec.get("unit_id", 1))
+        persistent = self.endpoint is not None
+        if persistent:
+            model, server = None, None
+            host, port = self.endpoint
+            baseline = self._read_back(host, port, unit)
+        else:
+            model = _modbus.make_model(spec.get("process_model", "water"))
+            server = _modbus.ModbusServer(model.store, on_write=model.on_write)
+            host, port = server.start()
+            baseline = model.snapshot()
         records: list[dict] = []
         frames: list[tuple[str, bytes]] = []
         op_log: list[dict] = []
         did_write = False
         try:
-            client = _modbus.ModbusClient(host, port, unit=int(spec.get("unit_id", 1)))
+            client = _modbus.ModbusClient(host, port, unit=unit)
             with client:
                 for op in ops:
                     fn = op.get("fn")
@@ -342,17 +369,21 @@ class ModbusSimAdapter:
                                     "request_hex": rq.hex(), "response_hex": rs.hex(),
                                     "result": entry["result"], "note": op.get("note", "")},
                     })
-            model.step(int(spec.get("settle_ticks", 8)))
+            if not persistent:
+                model.step(int(spec.get("settle_ticks", 8)))
         finally:
-            server.stop()
-        final = model.snapshot()
+            if server is not None:
+                server.stop()
+        # In the persistent tier the live PLC keeps evolving; read the current
+        # state for the record (the HMI shows it continuing to move).
+        final = self._read_back(host, port, unit) if persistent else model.snapshot()
 
         # One real technique-tagged event per ATT&CK-for-ICS ID.
         for tech in module.get("technique_ids", []):
             records.append({
                 "kind": "ttp-exec", "technique_id": tech,
                 "payload": {"real": True, "adapter": "modbus-sim", "protocol": "modbus/tcp",
-                            "module": module["id"], "source": source,
+                            "module": module["id"], "source": source, "persistent": persistent,
                             "ops": len(ops), "frames": len(frames)},
             })
         # The process consequence - what the HMI/historian would show.
@@ -367,11 +398,14 @@ class ModbusSimAdapter:
         # Ground-truth detection signal: a control write from a non-HMI source is
         # the core OT red flag; enumeration from a non-HMI host is a softer one.
         if did_write and not authorized:
+            writes = (model.writes_summary() if model is not None
+                      else [{"fn": o["fn"], "address": o["address"]}
+                            for o in op_log if o["fn"] in self._WRITE_FNS])
             records.append({
                 "kind": "detection-signal", "technique_id": "T0855",
                 "payload": {"real": True, "severity": "high",
                             "signal": "unauthorized Modbus write from a non-HMI source",
-                            "source": source, "writes": model.writes_summary()},
+                            "source": source, "writes": writes},
             })
         elif not authorized and any(o["fn"] in self._READ_FNS for o in op_log):
             records.append({
@@ -390,12 +424,17 @@ class ModbusSimAdapter:
                             "pcap_b64": base64.b64encode(cap).decode()},
             })
 
-        outcome = "alarm tripped" if (final.get("high_level_alarm") or final.get("low_level_alarm")) else "no alarm"
+        if final.get("high_level_alarm") or final.get("low_level_alarm"):
+            outcome = "alarm tripped"
+        elif persistent and did_write:
+            outcome = "control injected; process evolving on the live PLC"
+        else:
+            outcome = "no alarm"
         return ExecutionResult(
             real=True, records=records,
             summary={"real": True, "adapter": "modbus-sim", "protocol": "modbus/tcp",
                      "ops": len(ops), "frames": len(frames), "authorized": authorized,
-                     "process_outcome": outcome, "changed": deltas},
+                     "persistent": persistent, "process_outcome": outcome, "changed": deltas},
         )
 
 

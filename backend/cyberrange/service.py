@@ -31,6 +31,9 @@ _LOGIN_LOCKOUT_S = int(os.environ.get("CR_LOGIN_LOCKOUT_S", "900") or 900)
 
 from . import (auth, authoring, catalog, detection, execution, lifecycle,
                oidc, provisioners, provisioning, rbac, saml, scoring, siem)
+from .otsim import vplc
+
+_VPLC_ENABLED = os.environ.get("CR_VPLC_ENABLED", "").lower() in ("1", "true", "yes", "on")
 
 _OIDC_STATE_TTL = 600
 _OIDC_CODE_TTL = 120
@@ -76,6 +79,9 @@ class CyberRangeService:
         # VM tier when it is configured. Everything above here is unchanged by
         # the choice; see cyberrange/provisioners/base.py.
         self._provisioner = provisioners.resolve()
+        # Phase 2 virtual-PLC tier: a persistent soft PLC per OT range with live
+        # process physics. Off unless CR_VPLC_ENABLED; a no-op manager otherwise.
+        self._vplc = vplc.VirtualPlcManager(enabled=_VPLC_ENABLED)
         # Per-username failed-login tracking for brute-force lockout.
         self._login_fails: dict[str, dict] = {}
         self._login_lock = threading.Lock()
@@ -484,8 +490,23 @@ class CyberRangeService:
              now, now, expiry, json.dumps({})),
         )
         self._log_lifecycle(rid, None, lifecycle.INITIAL_STATE, "create", actor)
+        # Stand up a persistent virtual PLC for OT ranges whose sector the tier
+        # supports (no-op when the tier is off). The OT modules then drive this
+        # live PLC and its physics evolve on the HMI.
+        if scenario.get("matrix") == "ics":
+            self._vplc.provision(rid, scenario.get("sector", ""))
         self._audit(actor, role, "range:create", rid, scenario_id)
         return self.get_range(rid)
+
+    def range_process_state(self, range_id: str) -> dict:
+        """The live HMI snapshot of a range's virtual PLC (Phase 2), or an
+        indication that the range has no live process."""
+        snap = self._vplc.snapshot(range_id)
+        if snap is None:
+            return {"range_id": range_id, "live": False,
+                    "detail": "no virtual PLC for this range"}
+        snap.update({"range_id": range_id, "live": True})
+        return snap
 
     def get_range(self, range_id: str) -> dict:
         row = self.db.query_one("SELECT * FROM ranges WHERE id=?", (range_id,))
@@ -530,6 +551,12 @@ class CyberRangeService:
         )
         self._log_lifecycle(range_id, src, dst, action, actor)
         self._audit(actor, role, f"range:lifecycle:{action}", range_id, f"{src}->{dst}")
+        # The virtual-PLC tier is independent of the container/live-range tier:
+        # recycle/stop the live process on reset/destroy regardless.
+        if action == "reset":
+            self._vplc.reset(range_id)
+        elif action == "destroy":
+            self._vplc.teardown(range_id)
         if self._live_ranges:
             self._live_range_action(actor, role, range_id, action)
         return self.get_range(range_id)
@@ -782,7 +809,15 @@ class CyberRangeService:
                 # No live directory to query -> simulate rather than fail.
                 result = execution.SimulatedAdapter().run(module, inputs or {}, timeout)
             else:
-                adapter = execution.select_adapter(module, docker_ok=self._docker_ok)
+                # Phase 2: if this is a Modbus OT module and the range has a
+                # persistent virtual PLC, drive that live PLC (the write persists
+                # and its physics evolve on the HMI) instead of an ephemeral sim.
+                vplc_ep = (self._vplc.endpoint(range_id)
+                           if spec.get("adapter") == "modbus-sim" and range_id else None)
+                if vplc_ep:
+                    adapter = execution.ModbusSimAdapter(endpoint=vplc_ep)
+                else:
+                    adapter = execution.select_adapter(module, docker_ok=self._docker_ok)
                 result = adapter.run(module, inputs or {}, timeout)
         except execution.ExecutionError as exc:
             self._audit(actor, role, "module:execute:error", exercise_id,

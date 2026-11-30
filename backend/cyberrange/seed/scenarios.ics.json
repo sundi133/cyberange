@@ -12,6 +12,7 @@
   "topology_id": "TOPO-ICS-WATER",
   "sector": "water",
   "matrix": "ics",
+  "requires_ot_sim": true,
   "team_objective": "Reach a water PLC and move the process off-normal with an unauthorized command.  Blue: Detect the unauthorized write from a non-HMI host and restore safe control.",
   "technique_ids": [
    "T0840",
@@ -142,6 +143,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Reach the substation, speak DNP3, and OPERATE breakers to cause an outage.  Blue: Spot the cross-boundary access and blocked reporting before loss of availability.",
   "technique_ids": [
    "T0822",
@@ -283,6 +285,7 @@
   "topology_id": "TOPO-ICS-MFG",
   "sector": "manufacturing",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Reach the safety controller and reprogram it so protective trips no longer fire.  Blue: Detect the controller reprogramming and the SIS leaving its safe mode.",
   "technique_ids": [
    "T0865",
@@ -423,6 +426,7 @@
   "topology_id": "TOPO-ICS-MFG",
   "sector": "manufacturing",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Cross the air gap with removable media and sabotage equipment while the HMI shows normal.  Blue: Catch the USB-borne execution and the HMI-vs-ground-truth mismatch.",
   "technique_ids": [
    "T0847",
@@ -547,6 +551,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Phish in, reach the HMI, suppress alarms, and take control from the operator.  Blue: Correlate the phish, the alarm suppression, and the loss of control.",
   "technique_ids": [
    "T0865",
@@ -679,6 +684,7 @@
   "topology_id": "TOPO-ICS-WATER",
   "sector": "water",
   "matrix": "ics",
+  "requires_ot_sim": true,
   "team_objective": "Map the OT network, enumerate tags, and steal the control logic.  Blue: Detect passive sniffing, tag enumeration, and the program upload.",
   "technique_ids": [
    "T0840",
@@ -810,6 +816,7 @@
   "topology_id": "TOPO-ICS-WATER",
   "sector": "cross-sector",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Cross from IT into the OT cell and issue a control command.  Blue: Detect the Purdue-boundary crossing and the first unauthorized write.",
   "technique_ids": [
    "T0883",
@@ -942,6 +949,7 @@
   "topology_id": "TOPO-ICS-WATER",
   "sector": "water",
   "matrix": "ics",
+  "requires_ot_sim": true,
   "team_objective": "Blind the operator by suppressing alarms and spoofing the view, then take control.  Blue: Spot the alarm-config change and the HMI-vs-ground-truth divergence.",
   "technique_ids": [
    "T0859",
@@ -1075,6 +1083,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Implant malicious firmware on a protection relay and persist across reboots.  Blue: Detect firmware drift and the integrity failure on the relay.",
   "technique_ids": [
    "T0822",
@@ -1206,6 +1215,7 @@
   "topology_id": "TOPO-ICS-MFG",
   "sector": "manufacturing",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Hunt for an exploitable I/O point by brute force and seize control.  Blue: Detect rapid I/O toggling and actuator chatter before damage.",
   "technique_ids": [
    "T0859",
@@ -1336,6 +1346,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Wipe the engineering workstation and historian to hamper control and recovery.  Blue: Detect mass deletion and the historian gap; preserve recovery capability.",
   "technique_ids": [
    "T0822",
@@ -1468,6 +1479,7 @@
   "topology_id": "TOPO-ICS-WATER",
   "sector": "water",
   "matrix": "ics",
+  "requires_ot_sim": true,
   "team_objective": "Insert a MITM on the HMI<->PLC link to read and inject commands.  Blue: Detect the ARP/MAC anomalies and the injected command.",
   "technique_ids": [
    "T0859",
@@ -1599,6 +1611,7 @@
   "topology_id": "TOPO-ICS-WATER",
   "sector": "cross-sector",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Reach an internet-exposed PLC directly and issue a command - no IT foothold.  Blue: Detect inbound traffic to a controller that should never face the internet.",
   "technique_ids": [
    "T0883",
@@ -1729,6 +1742,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Poll the outstation, then SELECT/OPERATE breaker CROBs over real DNP3 to black out the feeders.  Blue: Detect DNP3 control (OPERATE/COLD RESTART) from a non-master host and the breaker trips.",
   "technique_ids": [
    "T0801",
@@ -1853,6 +1867,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Interrogate the station over IEC-104, then issue control-direction commands to open the feeders.  Blue: Detect IEC-104 control commands (C_DC) from a non-controlling station and the breaker opens.",
   "technique_ids": [
    "T0801",
@@ -1969,6 +1984,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Sniff the GOOSE protection stream, then publish forged GOOSE frames with a higher stNum to trip the breakers.  Blue: Detect the duplicate gocbRef / stNum jump from an unexpected publisher and the forged trips.",
   "technique_ids": [
    "T0842",
@@ -2085,6 +2101,7 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Enumerate the IED over MMS, then Write the breaker control objects (Oper) to open the feeders.  Blue: Detect MMS control Writes (to CO$Pos$Oper) from a non-client station and the breaker opens.",
   "technique_ids": [
    "T0801",
@@ -2201,6 +2218,7 @@
   "topology_id": "TOPO-ICS-MFG",
   "sector": "manufacturing",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Read the S7 PLC, force its outputs and change a setpoint, then PLC-Stop the CPU.  Blue: Detect S7 Write Var / PLC Stop from a non-engineering host and the CPU halt.",
   "technique_ids": [
    "T0801",
@@ -2317,6 +2335,7 @@
   "topology_id": "TOPO-ICS-MFG",
   "sector": "manufacturing",
   "matrix": "ics",
+  "requires_ot_sim": false,
   "team_objective": "Own the EWS, escalate, and push a malicious program to the controller.  Blue: Detect EWS compromise and the out-of-window program download.",
   "technique_ids": [
    "T0865",

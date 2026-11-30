@@ -71,6 +71,7 @@ def build_router(svc: CyberRangeService) -> Router:
         "targets": svc.target_tier(),
         "oidc": svc.oidc_enabled(),
         "saml": svc.saml_enabled(),
+        "vplc": svc._vplc.enabled,
     })
     r.add("GET", "/api/tactics", lambda ctx: catalog.tactics())
     r.add("GET", "/api/reference", lambda ctx: catalog.reference())
@@ -107,6 +108,8 @@ def build_router(svc: CyberRangeService) -> Router:
     # ---- ranges (FR-03) ----
     r.add("GET", "/api/ranges", lambda ctx: svc.list_ranges(_first(ctx["query"], "tenant")))
     r.add("GET", "/api/ranges/{rid}", lambda ctx: svc.get_range(ctx["params"]["rid"]))
+    r.add("GET", "/api/ranges/{rid}/process",
+          lambda ctx: svc.range_process_state(ctx["params"]["rid"]))
 
     def create_range(ctx):
         b = ctx["body"]
