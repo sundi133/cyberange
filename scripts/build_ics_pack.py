@@ -261,6 +261,19 @@ _M = [
      ["multiple IEC-104 breaker commands", "bus voltage collapse", "loss of availability"],
      "Multiple IEC-104 breaker commands dropping the bus is the CRASHOVERRIDE outage.",
      "opening multiple feeder breakers over IEC-104 to de-energize the bus"),
+    # --- IEC 61850 GOOSE substation modules (live protocol, Phase 1) ---
+    ("G61-SNIFF", "GOOSE sniffing of protection signalling", ["T0842", "T0861"], "Collection",
+     ["IEC-61850 GOOSE frames (EtherType 0x88B8)", "gocbRef/datSet enumeration", "stNum/sqNum observation"],
+     "Passive GOOSE capture reveals the control-block reference and state numbers an attacker needs to spoof.",
+     "sniffing IEC-61850 GOOSE frames to learn the protection control block"),
+    ("G61-SPOOF", "GOOSE spoofing: forge a protection trip", ["T0856", "T0855"], "Impair Process Control",
+     ["forged GOOSE with a higher stNum", "duplicate gocbRef from two publishers", "breaker trip"],
+     "A forged GOOSE with a manipulated (higher) stNum is accepted over the legitimate publisher - GOOSE spoofing.",
+     "publishing a forged GOOSE trip with a manipulated state number (stNum)"),
+    ("G61-OUTAGE", "GOOSE spoofing to black out the feeders", ["T0826", "T0814"], "Impact",
+     ["forged GOOSE trips for multiple IEDs", "bus voltage collapse", "loss of availability"],
+     "Forged GOOSE trips opening multiple breakers collapse the bus - a protection-layer outage.",
+     "forging GOOSE trips for multiple feeders to de-energize the bus"),
 ]
 
 
@@ -361,6 +374,49 @@ IEC104_SPECS = {
 }
 
 
+# Phase 1 (substation, IEC 61850 GOOSE): the substation-automation protocol.
+# Runs a real GOOSE publish/subscribe exchange; the attack is GOOSE spoofing
+# (a forged trip with a manipulated stNum) against a protection IED.
+GOOSE_SPECS = {
+    "G61-SNIFF": {"source": "attacker", "breakers": 2, "gocb": "IED1/LLN0$GO$gcb01",
+                  "ops": [{"fn": "sniff", "note": "passively observe the GOOSE protection stream"}]},
+    "G61-SPOOF": {"source": "attacker", "breakers": 2, "gocb": "IED1/LLN0$GO$gcb01",
+                  "ops": [{"fn": "sniff", "note": "learn the gocbRef and stNum"},
+                          {"fn": "spoof_trip", "breakers": [1], "note": "forge a GOOSE trip (stNum manipulation)"}]},
+    "G61-OUTAGE": {"source": "attacker", "breakers": 2, "gocb": "IED1/LLN0$GO$gcb01",
+                   "ops": [{"fn": "spoof_trip", "breakers": [1, 2], "note": "forge GOOSE trips for both feeders"}]},
+}
+
+
+def _build_goose_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = GOOSE_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"interface": "nic", "gocb_ref": "string", "appid": "int"},
+        "preconditions": ["Range READY", "IEC-61850 GOOSE protection IED simulator up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated GOOSE IED is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "iec61850-goose",
+        "execution": {
+            "adapter": "goose-sim",
+            "breakers": spec["breakers"],
+            "gocb": spec["gocb"],
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
 def _build_iec104_module(mid, name, techniques, tactic, telemetry, detection):
     spec = IEC104_SPECS[mid]
     return {
@@ -426,6 +482,8 @@ def build_module(mid, name, techniques, tactic, telemetry, detection, narration)
         return _build_dnp3_module(mid, name, techniques, tactic, telemetry, detection)
     if mid in IEC104_SPECS:
         return _build_iec104_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in GOOSE_SPECS:
+        return _build_goose_module(mid, name, techniques, tactic, telemetry, detection)
     narration_sh = (
         f"echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant';"
         f" echo '[ICS-SIM] tactic: {tactic}';"
@@ -795,6 +853,25 @@ _S = [
       ("What is the clearest IEC-104 red flag?",
        ["A control command (C_DC/C_SC) from a non-controlling station", "A station interrogation", "A TESTFR frame"], 0,
        "Control provenance - actuation from an unexpected station - is the OT tell.")]),
+
+    ("POWER-IEC61850-GOOSE", "IEC-61850 GOOSE spoofing: forge the protection trips", "power", "advanced", "TOPO-ICS-POWER",
+     ["G61-SNIFF", "G61-SPOOF", "G61-OUTAGE"],
+     "Sniff the GOOSE protection stream, then publish forged GOOSE frames with a higher stNum to trip the breakers.",
+     "Detect the duplicate gocbRef / stNum jump from an unexpected publisher and the forged trips.",
+     "A focused, hands-on IEC-61850 GOOSE drill. GOOSE is the fast layer-2 publish/subscribe protocol that "
+     "carries protection trips between substation IEDs. Every step is a real GOOSE frame (EtherType 0x88B8, "
+     "BER-encoded goosePdu): first a passive sniff to learn the control block, then forged frames with a "
+     "manipulated state number (stNum) that subscribers accept over the legitimate publisher - opening the "
+     "breakers and collapsing the bus. The capture dissects as GOOSE in Wireshark.",
+     ["GOOSE carries protection signals as fast layer-2 multicast; subscribers trust the highest stNum they see.",
+      "GOOSE spoofing forges a frame with a higher stNum for the same gocbRef, overriding the real IED (T0856).",
+      "The tell is a stNum jump or a duplicate gocbRef from a second (attacker) publisher/MAC."],
+     [("Why does a forged GOOSE with a higher stNum win?",
+       ["Subscribers treat the highest stNum as the newest state and act on it", "GOOSE uses TCP retransmission", "It is encrypted"], 0,
+       "A higher stNum signals a new state; subscribers act on it over the stale legitimate stream."),
+      ("What is the clearest sign of GOOSE spoofing?",
+       ["A stNum jump / duplicate gocbRef from an unexpected publisher (MAC)", "A single heartbeat frame", "A TCP SYN"], 0,
+       "Two publishers for one gocbRef, or an abnormal stNum jump, betrays the forged frame.")]),
 
     ("MFG-SUPPLY-PIVOT", "Engineering workstation to controller program download", "manufacturing", "intermediate", "TOPO-ICS-MFG",
      ["IA-001", "EXE-001", "PE-001", "LM-002", "IPC-004"],

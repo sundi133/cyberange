@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .otsim import dnp3 as _dnp3
+from .otsim import goose as _goose
 from .otsim import iec104 as _iec104
 from .otsim import modbus as _modbus
 from .otsim import pcap as _pcap
@@ -619,10 +620,133 @@ class Iec104SimAdapter:
         )
 
 
+class Goose61850SimAdapter:
+    """Run an OT module as a REAL IEC 61850 GOOSE exchange - the substation-
+    automation half of the grid, and the IEC-61850 protocol CRASHOVERRIDE could
+    spoof. A legitimate protection IED publishes a GOOSE heartbeat; the module's
+    ops either passively sniff it or **spoof** it: publish a forged GOOSE for the
+    same control block with a higher state number (stNum) carrying a trip. The
+    subscriber accepts the higher stNum and opens the breaker - the line
+    de-energizes (loss of availability). Captured to a Wireshark-openable pcap of
+    real GOOSE frames (EtherType 0x88B8).
+
+        {"adapter": "goose-sim", "breakers": 2, "gocb": "IED1/LLN0$GO$gcb01",
+         "source": "attacker",
+         "ops": [{"fn": "sniff"}, {"fn": "spoof_trip", "breakers": [1, 2]}]}
+    """
+
+    real = True
+    _SPOOF_FNS = {"spoof_trip", "spoof"}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("ied", "publisher", "protection", "control-center")
+        gocb = spec.get("gocb", "IED1/LLN0$GO$gcb01")
+        dat_set, go_id = "IED1/LLN0$DS", "gcb01"
+        n = int(spec.get("breakers", 2))
+        model = _goose.ProtectionIED(breakers=n, gocb_ref=gocb)
+        sub = _goose.GooseSubscriber(model)
+        host, port = sub.start()
+        records: list[dict] = []
+        did_spoof = False
+        baseline = model.snapshot()
+        try:
+            legit = _goose.GoosePublisher(host, port, src_mac=_goose._IED_MAC)
+            atk = _goose.GoosePublisher(host, port, src_mac=_goose._ATTACKER_MAC)
+            # The legitimate protection IED's GOOSE heartbeat (stNum 1, no trip).
+            legit.publish(gocb_ref=gocb, dat_set=dat_set, go_id=go_id,
+                          st_num=1, sq_num=0, values=[False] * n)
+            _goose.wait_for(sub, 1)
+            st = 1
+            sent = 1
+            for op in ops:
+                fn = op.get("fn")
+                note = op.get("note", "")
+                if fn in ("sniff", "subscribe"):
+                    records.append({
+                        "kind": "ot-protocol", "technique_id": None,
+                        "payload": {"real": True, "protocol": "iec61850-goose", "function": "sniff",
+                                    "observed_gocb": gocb, "observed_st_num": model.last_st_num,
+                                    "note": note or "passively observed the legitimate GOOSE stream"},
+                    })
+                elif fn in self._SPOOF_FNS:
+                    st += 1
+                    trip_list = op.get("breakers") or list(range(1, n + 1))
+                    values = [(i + 1) in trip_list for i in range(n)]
+                    frame = atk.publish(gocb_ref=gocb, dat_set=dat_set, go_id=go_id,
+                                        st_num=st, sq_num=0, values=values)
+                    sent += 1
+                    _goose.wait_for(sub, sent)
+                    did_spoof = True
+                    records.append({
+                        "kind": "ot-protocol", "technique_id": None,
+                        "payload": {"real": True, "protocol": "iec61850-goose", "function": "spoof_trip",
+                                    "gocb": gocb, "st_num": st, "trip_values": values,
+                                    "frame_hex": frame.hex(), "note": note or "forged GOOSE trip (stNum manipulation)"},
+                    })
+                else:
+                    raise ExecutionError(f"unknown goose op: {fn}")
+            frames = list(legit.frames) + list(atk.frames)
+            legit.close()
+            atk.close()
+        finally:
+            sub.stop()
+        final = model.snapshot()
+
+        for tech in module.get("technique_ids", []):
+            records.append({
+                "kind": "ttp-exec", "technique_id": tech,
+                "payload": {"real": True, "adapter": "goose-sim", "protocol": "iec61850-goose",
+                            "module": module["id"], "source": source,
+                            "ops": len(ops), "frames": len(frames)},
+            })
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final
+                  if baseline.get(k) != final.get(k)}
+        records.append({
+            "kind": "ot-process-state", "technique_id": None,
+            "payload": {"real": True, "baseline": baseline, "final": final,
+                        "changed": deltas, "alarm": bool(final.get("loss_of_availability"))},
+        })
+        if did_spoof and not authorized:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0855",
+                "payload": {"real": True, "severity": "high",
+                            "signal": "GOOSE spoofing: forged trip with a manipulated state number (stNum) "
+                                      "from an unexpected publisher",
+                            "source": source, "src_mac": _goose._ATTACKER_MAC.hex(),
+                            "st_num": final.get("last_st_num")},
+            })
+        elif not authorized and ops:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0842",
+                "payload": {"real": True, "severity": "medium",
+                            "signal": "passive sniffing of IEC-61850 GOOSE protection signalling",
+                            "source": source},
+            })
+        if frames:
+            cap = _pcap.write_raw_pcap(frames)
+            records.append({
+                "kind": "ot-capture", "technique_id": None,
+                "payload": {"real": True, "format": "pcap", "protocol": "iec61850-goose",
+                            "frames": len(frames), "filename": f"{module['id']}.pcap",
+                            "pcap_b64": base64.b64encode(cap).decode()},
+            })
+
+        outcome = "line de-energized (outage)" if final.get("loss_of_availability") else "energized"
+        return ExecutionResult(
+            real=True, records=records,
+            summary={"real": True, "adapter": "goose-sim", "protocol": "iec61850-goose",
+                     "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                     "process_outcome": outcome, "changed": deltas},
+        )
+
+
 def select_adapter(module: dict, *, docker_ok: bool | None = None):
-    """Pick the real Docker adapter when the module opts in and Docker is up;
-    the real Modbus/DNP3/IEC-104 simulators for OT modules (no Docker needed);
-    otherwise fall back to simulation."""
+    """Pick the real Docker adapter when the module opts in and Docker is up; the
+    real Modbus/DNP3/IEC-104/IEC-61850 simulators for OT modules (no Docker
+    needed); otherwise fall back to simulation."""
     spec = module.get("execution") or {}
     if spec.get("adapter") == "modbus-sim":
         return ModbusSimAdapter()
@@ -630,6 +754,8 @@ def select_adapter(module: dict, *, docker_ok: bool | None = None):
         return Dnp3SimAdapter()
     if spec.get("adapter") == "iec104-sim":
         return Iec104SimAdapter()
+    if spec.get("adapter") == "goose-sim":
+        return Goose61850SimAdapter()
     if spec.get("adapter") == "docker":
         if docker_ok is None:
             docker_ok = docker_available()

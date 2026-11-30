@@ -47,6 +47,19 @@ def _eth(src_mac: bytes, dst_mac: bytes) -> bytes:
     return dst_mac + src_mac + struct.pack(">H", 0x0800)
 
 
+def write_raw_pcap(ether_frames) -> bytes:
+    """Write already-complete Ethernet frames (e.g. GOOSE, EtherType 0x88B8) to a
+    libpcap file. Each item is the full L2 frame bytes. Used for layer-2 OT
+    protocols that are not carried over IP/TCP."""
+    out = bytearray()
+    out += struct.pack("<IHHiIII", _PCAP_MAGIC, 2, 4, 0, 0, 65535, _LINKTYPE_ETHERNET)
+    ts = 1_700_000_000
+    for i, frame in enumerate(ether_frames):
+        out += struct.pack("<IIII", ts, i * 1000, len(frame), len(frame))
+        out += frame
+    return bytes(out)
+
+
 def write_pcap(frames, *, attacker_ip: str = "10.40.3.66",
                plc_ip: str = "10.40.1.10", client_port: int = 50502,
                server_port: int = 502) -> bytes:
