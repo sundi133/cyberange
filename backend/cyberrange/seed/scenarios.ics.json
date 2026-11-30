@@ -2189,6 +2189,122 @@
   }
  },
  {
+  "id": "CR-ICS-S-MFG-S7-CELL",
+  "name": "S7comm: manipulate and halt a Siemens PLC (live protocol)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-MFG",
+  "sector": "manufacturing",
+  "matrix": "ics",
+  "team_objective": "Read the S7 PLC, force its outputs and change a setpoint, then PLC-Stop the CPU.  Blue: Detect S7 Write Var / PLC Stop from a non-engineering host and the CPU halt.",
+  "technique_ids": [
+   "T0801",
+   "T0861",
+   "T0855",
+   "T0836",
+   "T0816",
+   "T0881"
+  ],
+  "module_ids": [
+   "CR-ICS-S7-READ",
+   "CR-ICS-S7-WRITE",
+   "CR-ICS-S7-STOP"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Read the S7 PLC, force its outputs and change a setpoint, then PLC-Stop the CPU.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect S7 Write Var / PLC Stop from a non-engineering host and the CPU halt.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "A focused, hands-on S7comm drill - the Siemens PLC protocol Stuxnet targeted. Every step is a real S7comm exchange over TPKT/COTP (port 102): the COTP handshake and S7 Setup Communication, Read Var to enumerate the PLC, Write Var to force an output and change a setpoint, and a PLC Stop that halts the CPU and the process. The transport dissects as COTP/S7comm in Wireshark.",
+   "concepts": [
+    "S7comm rides TPKT/COTP; control is a Write Var to an output/data block, addressed by area + DB + offset.",
+    "Forcing an output or changing a setpoint from a non-engineering host manipulates the process (T0855/T0836).",
+    "A PLC Stop halts the CPU - a direct denial of control and availability (T0816)."
+   ],
+   "steps": [
+    {
+     "title": "S7 Read Var of PLC memory",
+     "module_id": "CR-ICS-S7-READ",
+     "instructions": "Run the simulated step: reading Siemens S7 PLC memory (Read Var) to enumerate the process.",
+     "observe": "Expected telemetry: S7comm over TPKT/COTP (port 102); Read Var of outputs / data blocks; memory enumeration."
+    },
+    {
+     "title": "S7 Write Var to force a PLC output",
+     "module_id": "CR-ICS-S7-WRITE",
+     "instructions": "Run the simulated step: forcing a Siemens S7 PLC output / setpoint via Write Var.",
+     "observe": "Expected telemetry: S7 Write Var to Q / DB; forced output or setpoint change; actuator state change."
+    },
+    {
+     "title": "S7 PLC Stop (halt the CPU)",
+     "module_id": "CR-ICS-S7-STOP",
+     "instructions": "Run the simulated step: sending a Siemens S7 PLC Stop to halt the CPU.",
+     "observe": "Expected telemetry: S7 PLC Stop (function 0x29); CPU halt; process stop / loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "How is a Siemens S7 PLC's output forced over the network?",
+     "options": [
+      "An S7 Write Var to the output (Q) area",
+      "A GOOSE frame",
+      "A DNS query"
+     ],
+     "answer": 0,
+     "explain": "Write Var to the Q (output) area forces the actuator; Write Var to a DB changes stored values."
+    },
+    {
+     "q": "What does an S7 PLC Stop achieve for the attacker?",
+     "options": [
+      "It halts the CPU - the process stops (loss of availability)",
+      "It speeds up the scan",
+      "It reads a tag"
+     ],
+     "answer": 0,
+     "explain": "PLC Stop is a denial of control/availability - the CPU and process halt."
+    }
+   ]
+  }
+ },
+ {
   "id": "CR-ICS-S-MFG-SUPPLY-PIVOT",
   "name": "Engineering workstation to controller program download",
   "version": "1.0.0",
