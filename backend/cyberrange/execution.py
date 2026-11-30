@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .otsim import dnp3 as _dnp3
+from .otsim import iec104 as _iec104
 from .otsim import modbus as _modbus
 from .otsim import pcap as _pcap
 
@@ -510,15 +511,125 @@ class Dnp3SimAdapter:
         )
 
 
+class Iec104SimAdapter:
+    """Run an OT module as a REAL IEC 60870-5-104 exchange against a simulated
+    substation controlled station. The other grid protocol CRASHOVERRIDE spoke:
+    the module's ops become genuine IEC-104 frames (STARTDT handshake, C_IC
+    interrogation, C_DC/C_SC breaker commands), a control-direction command opens
+    breakers and de-energizes the bus (loss of availability), and the exchange is
+    captured to a Wireshark-openable pcap on IEC-104's port 2404.
+
+        {"adapter": "iec104-sim", "breakers": 2, "ca": 1, "source": "attacker",
+         "ops": [{"fn": "interrogate"},
+                 {"fn": "double_command", "ioa": 1, "control": "open"}]}
+    """
+
+    real = True
+    _CONTROL_FNS = {"double_command", "single_command"}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("master", "control-center", "scada", "operator")
+        model = _iec104.SubstationModel(breakers=int(spec.get("breakers", 2)),
+                                        ca=int(spec.get("ca", 1)))
+        out = _iec104.Iec104Outstation(model)
+        host, port = out.start()
+        baseline = model.snapshot()
+        records: list[dict] = []
+        did_control = False
+        try:
+            master = _iec104.Iec104Master(host, port, ca=int(spec.get("ca", 1)))
+            with master:
+                for op in ops:
+                    fn = op.get("fn")
+                    note = op.get("note", "")
+                    try:
+                        if fn == "interrogate":
+                            res = master.interrogate()
+                        elif fn in ("double_command", "single_command"):
+                            ioa = int(op.get("ioa", 1))
+                            opening = (op.get("control") or "open").lower() == "open"
+                            if fn == "double_command":
+                                res = master.double_command(ioa, open_=opening)
+                            else:
+                                res = master.single_command(ioa, on=not opening)
+                            did_control = True
+                        else:
+                            raise ExecutionError(f"unknown iec104 op: {fn}")
+                    except _iec104.Iec104Error as exc:
+                        raise ExecutionError(f"iec104 op {fn} failed: {exc}")
+                    cots = [a.get("cot") for a in res.get("responses", [])]
+                    records.append({
+                        "kind": "ot-protocol", "technique_id": None,
+                        "payload": {"real": True, "protocol": "iec104/tcp", "function": fn,
+                                    "ioa": op.get("ioa"), "control": op.get("control"),
+                                    "response_cots": cots, "request_hex": res.get("request_hex"),
+                                    "response_hex": res.get("response_hex"), "note": note},
+                    })
+            frames = master.frames
+        finally:
+            out.stop()
+        final = model.snapshot()
+
+        for tech in module.get("technique_ids", []):
+            records.append({
+                "kind": "ttp-exec", "technique_id": tech,
+                "payload": {"real": True, "adapter": "iec104-sim", "protocol": "iec104/tcp",
+                            "module": module["id"], "source": source,
+                            "ops": len(ops), "frames": len(frames)},
+            })
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final
+                  if baseline.get(k) != final.get(k)}
+        records.append({
+            "kind": "ot-process-state", "technique_id": None,
+            "payload": {"real": True, "baseline": baseline, "final": final,
+                        "changed": deltas, "alarm": bool(final.get("loss_of_availability"))},
+        })
+        if did_control and not authorized:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0855",
+                "payload": {"real": True, "severity": "high",
+                            "signal": "unauthorized IEC-104 control command from a non-controlling station",
+                            "source": source, "writes": model.writes_summary()},
+            })
+        elif not authorized and ops:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0801",
+                "payload": {"real": True, "severity": "medium",
+                            "signal": "IEC-104 interrogation of substation points from a non-controlling station",
+                            "source": source},
+            })
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_iec104.IEC104_PORT)
+            records.append({
+                "kind": "ot-capture", "technique_id": None,
+                "payload": {"real": True, "format": "pcap", "protocol": "iec104/tcp",
+                            "frames": len(frames), "filename": f"{module['id']}.pcap",
+                            "pcap_b64": base64.b64encode(cap).decode()},
+            })
+
+        outcome = "line de-energized (outage)" if final.get("loss_of_availability") else "energized"
+        return ExecutionResult(
+            real=True, records=records,
+            summary={"real": True, "adapter": "iec104-sim", "protocol": "iec104/tcp",
+                     "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                     "process_outcome": outcome, "changed": deltas},
+        )
+
+
 def select_adapter(module: dict, *, docker_ok: bool | None = None):
     """Pick the real Docker adapter when the module opts in and Docker is up;
-    the real Modbus/DNP3 simulators for OT modules (no Docker needed); otherwise
-    fall back to simulation."""
+    the real Modbus/DNP3/IEC-104 simulators for OT modules (no Docker needed);
+    otherwise fall back to simulation."""
     spec = module.get("execution") or {}
     if spec.get("adapter") == "modbus-sim":
         return ModbusSimAdapter()
     if spec.get("adapter") == "dnp3-sim":
         return Dnp3SimAdapter()
+    if spec.get("adapter") == "iec104-sim":
+        return Iec104SimAdapter()
     if spec.get("adapter") == "docker":
         if docker_ok is None:
             docker_ok = docker_available()

@@ -248,6 +248,19 @@ _M = [
      ["DNP3 DISABLE UNSOLICITED (fc 0x15)", "reporting silenced", "stale SCADA points"],
      "Disabling unsolicited reporting blinds the control center before the attack.",
      "disabling DNP3 unsolicited reporting to blind the control center"),
+    # --- IEC 60870-5-104 substation modules (live protocol, Phase 1) ---
+    ("I104-POLL", "IEC-104 station interrogation of substation points", ["T0801", "T0861"], "Collection",
+     ["IEC-104 C_IC interrogation from a non-controlling station", "point enumeration", "actcon/data/actterm"],
+     "An IEC-104 station interrogation from anything but the controlling station maps the substation.",
+     "sending an IEC-104 station interrogation to enumerate substation points"),
+    ("I104-OPERATE", "IEC-104 command a breaker (C_DC)", ["T0855", "T0831"], "Impair Process Control",
+     ["IEC-104 C_DC double command", "control-direction command", "breaker state change"],
+     "An IEC-104 control-direction command from a non-controlling station is the grid sabotage primitive.",
+     "issuing an IEC-104 double command to open a breaker control point"),
+    ("I104-OUTAGE", "IEC-104 open feeders to cause an outage", ["T0826", "T0814"], "Impact",
+     ["multiple IEC-104 breaker commands", "bus voltage collapse", "loss of availability"],
+     "Multiple IEC-104 breaker commands dropping the bus is the CRASHOVERRIDE outage.",
+     "opening multiple feeder breakers over IEC-104 to de-energize the bus"),
 ]
 
 
@@ -334,6 +347,49 @@ DNP3_SPECS = {
 }
 
 
+# Phase 1 (substation, IEC-104): the other grid protocol CRASHOVERRIDE spoke.
+# Runs a real IEC 60870-5-104 exchange against a simulated controlled station.
+IEC104_SPECS = {
+    "I104-POLL": {"source": "attacker", "breakers": 2, "ca": 1,
+                  "ops": [{"fn": "interrogate", "note": "IEC-104 station interrogation (C_IC) - enumerate points"}]},
+    "I104-OPERATE": {"source": "attacker", "breakers": 2, "ca": 1,
+                     "ops": [{"fn": "interrogate", "note": "poll breaker state"},
+                             {"fn": "double_command", "ioa": 1, "control": "open", "note": "C_DC: open breaker 1"}]},
+    "I104-OUTAGE": {"source": "attacker", "breakers": 2, "ca": 1,
+                    "ops": [{"fn": "double_command", "ioa": 1, "control": "open", "note": "open breaker 1"},
+                            {"fn": "double_command", "ioa": 2, "control": "open", "note": "open breaker 2 (bus outage)"}]},
+}
+
+
+def _build_iec104_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = IEC104_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"target_host": "host", "target_port": "port", "common_address": "int"},
+        "preconditions": ["Range READY", "IEC-104 controlled-station simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated controlled station is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "iec104/tcp",
+        "execution": {
+            "adapter": "iec104-sim",
+            "breakers": spec["breakers"],
+            "ca": spec["ca"],
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
 def _build_dnp3_module(mid, name, techniques, tactic, telemetry, detection):
     spec = DNP3_SPECS[mid]
     return {
@@ -368,6 +424,8 @@ def build_module(mid, name, techniques, tactic, telemetry, detection, narration)
         return _build_modbus_module(mid, name, techniques, tactic, telemetry, detection)
     if mid in DNP3_SPECS:
         return _build_dnp3_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in IEC104_SPECS:
+        return _build_iec104_module(mid, name, techniques, tactic, telemetry, detection)
     narration_sh = (
         f"echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant';"
         f" echo '[ICS-SIM] tactic: {tactic}';"
@@ -719,6 +777,24 @@ _S = [
       ("What is the clearest DNP3 red flag?",
        ["An OPERATE/COLD RESTART from a host that is not the master", "A class-0 poll", "A link-status request"], 0,
        "Control provenance - actuation from a non-master source - is the OT tell.")]),
+
+    ("POWER-IEC104-BREAKER", "IEC-104 substation: command the breakers (live protocol)", "power", "advanced", "TOPO-ICS-POWER",
+     ["I104-POLL", "I104-OPERATE", "I104-OUTAGE"],
+     "Interrogate the station over IEC-104, then issue control-direction commands to open the feeders.",
+     "Detect IEC-104 control commands (C_DC) from a non-controlling station and the breaker opens.",
+     "A focused, hands-on IEC 60870-5-104 drill - the other grid protocol Industroyer spoke. Every step is a real "
+     "IEC-104/TCP frame against a simulated controlled station: the STARTDT handshake, a station interrogation "
+     "(C_IC), and control-direction double commands (C_DC) that open feeder breakers and collapse the bus. The "
+     "capture opens in Wireshark and dissects as IEC-104.",
+     ["IEC-104 carries control over I-format frames; STARTDT/STOPDT (U-format) start and stop data transfer.",
+      "A control-direction command (C_SC/C_DC) to a breaker point is how it is operated - and sabotaged (T0855).",
+      "Command provenance is the tell: a control command from a non-controlling station is the red flag."],
+     [("What IEC-104 message operates a breaker?",
+       ["A control-direction command (C_SC/C_DC) to the breaker's information object", "A STARTDT frame", "An S-format ack"], 0,
+       "Single/double commands (C_SC/C_DC) in the control direction actuate the point."),
+      ("What is the clearest IEC-104 red flag?",
+       ["A control command (C_DC/C_SC) from a non-controlling station", "A station interrogation", "A TESTFR frame"], 0,
+       "Control provenance - actuation from an unexpected station - is the OT tell.")]),
 
     ("MFG-SUPPLY-PIVOT", "Engineering workstation to controller program download", "manufacturing", "intermediate", "TOPO-ICS-MFG",
      ["IA-001", "EXE-001", "PE-001", "LM-002", "IPC-004"],

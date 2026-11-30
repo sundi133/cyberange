@@ -1841,6 +1841,122 @@
   }
  },
  {
+  "id": "CR-ICS-S-POWER-IEC104-BREAKER",
+  "name": "IEC-104 substation: command the breakers (live protocol)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Interrogate the station over IEC-104, then issue control-direction commands to open the feeders.  Blue: Detect IEC-104 control commands (C_DC) from a non-controlling station and the breaker opens.",
+  "technique_ids": [
+   "T0801",
+   "T0861",
+   "T0855",
+   "T0831",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-I104-POLL",
+   "CR-ICS-I104-OPERATE",
+   "CR-ICS-I104-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Interrogate the station over IEC-104, then issue control-direction commands to open the feeders.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect IEC-104 control commands (C_DC) from a non-controlling station and the breaker opens.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "A focused, hands-on IEC 60870-5-104 drill - the other grid protocol Industroyer spoke. Every step is a real IEC-104/TCP frame against a simulated controlled station: the STARTDT handshake, a station interrogation (C_IC), and control-direction double commands (C_DC) that open feeder breakers and collapse the bus. The capture opens in Wireshark and dissects as IEC-104.",
+   "concepts": [
+    "IEC-104 carries control over I-format frames; STARTDT/STOPDT (U-format) start and stop data transfer.",
+    "A control-direction command (C_SC/C_DC) to a breaker point is how it is operated - and sabotaged (T0855).",
+    "Command provenance is the tell: a control command from a non-controlling station is the red flag."
+   ],
+   "steps": [
+    {
+     "title": "IEC-104 station interrogation of substation points",
+     "module_id": "CR-ICS-I104-POLL",
+     "instructions": "Run the simulated step: sending an IEC-104 station interrogation to enumerate substation points.",
+     "observe": "Expected telemetry: IEC-104 C_IC interrogation from a non-controlling station; point enumeration; actcon/data/actterm."
+    },
+    {
+     "title": "IEC-104 command a breaker (C_DC)",
+     "module_id": "CR-ICS-I104-OPERATE",
+     "instructions": "Run the simulated step: issuing an IEC-104 double command to open a breaker control point.",
+     "observe": "Expected telemetry: IEC-104 C_DC double command; control-direction command; breaker state change."
+    },
+    {
+     "title": "IEC-104 open feeders to cause an outage",
+     "module_id": "CR-ICS-I104-OUTAGE",
+     "instructions": "Run the simulated step: opening multiple feeder breakers over IEC-104 to de-energize the bus.",
+     "observe": "Expected telemetry: multiple IEC-104 breaker commands; bus voltage collapse; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What IEC-104 message operates a breaker?",
+     "options": [
+      "A control-direction command (C_SC/C_DC) to the breaker's information object",
+      "A STARTDT frame",
+      "An S-format ack"
+     ],
+     "answer": 0,
+     "explain": "Single/double commands (C_SC/C_DC) in the control direction actuate the point."
+    },
+    {
+     "q": "What is the clearest IEC-104 red flag?",
+     "options": [
+      "A control command (C_DC/C_SC) from a non-controlling station",
+      "A station interrogation",
+      "A TESTFR frame"
+     ],
+     "answer": 0,
+     "explain": "Control provenance - actuation from an unexpected station - is the OT tell."
+    }
+   ]
+  }
+ },
+ {
   "id": "CR-ICS-S-MFG-SUPPLY-PIVOT",
   "name": "Engineering workstation to controller program download",
   "version": "1.0.0",

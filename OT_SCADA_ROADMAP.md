@@ -23,24 +23,25 @@ first-class, cohesive pack merged into the catalog:
 |---|---|
 | ATT&CK **for ICS** tactics | **GA** — all **12** ICS tactics (Initial Access → Impair Process Control → Impact) in the catalog, searchable and in coverage reports. |
 | OT/SCADA **behaviour modules** | **GA** — **31** signed modules mapped to **real ICS technique IDs** (T0855 Unauthorized Command Message, T0836 Modify Parameter, T0821 Modify Controller Tasking, T0880 Loss of Safety, T0816 Device Restart/Shutdown, …). |
-| OT/SCADA **scenarios** | **GA** — **15** drills across **water, power, manufacturing** and cross-sector, with learning content and quizzes. Reconstructs real campaigns: **Stuxnet**, **CRASHOVERRIDE/Industroyer** (live DNP3), **TRITON/TRISIS**, **BlackEnergy**. |
-| **Total scenario library** | **GA** — **51 scenarios** (36 IT + 15 OT/SCADA), meeting the "50+" line across IT, OT and SCADA. |
+| OT/SCADA **scenarios** | **GA** — **16** drills across **water, power, manufacturing** and cross-sector, with learning content and quizzes. Reconstructs real campaigns: **Stuxnet**, **CRASHOVERRIDE/Industroyer** (live DNP3 + IEC‑104), **TRITON/TRISIS**, **BlackEnergy**. |
+| **Total scenario library** | **GA** — **52 scenarios** (36 IT + 16 OT/SCADA), meeting the "50+" line across IT, OT and SCADA. |
 | **Purdue-model** reference ranges | **GA** — 3 topologies (water/wastewater, electrical substation, manufacturing cell with a safety system) modelling Purdue Levels 0–3.5 with an OT DMZ and `default-deny` egress. |
 | **Framework crosswalk** | **GA** — every ICS technique maps to NIST CSF / NICE / CIS / CAE, including the OT-specific CAE unit *Industrial Control Systems Security* and the NICE *Control Systems Security Analyst* role, so accreditation-evidence reports include OT coverage. |
 | Red vs Blue on OT | **GA** — each scenario has red objectives (reach and manipulate the process) and blue objectives (detect provenance, alarm/reporting tampering, restore control). |
-| **Live Modbus/TCP + DNP3** protocol exchange | **GA (Phase 1)** — 12 protocol-expressible modules run as **real frames**: Modbus against a water-plant PLC (tank overflow, alarm) and **DNP3 SELECT/OPERATE against a substation outstation** (breaker trip → bus de-energized, the CRASHOVERRIDE outage). Ground-truth detection signal and a **Wireshark-openable pcap** (Modbus 502, DNP3 20000). No Docker, no OT hardware. |
+| **Live Modbus/TCP + DNP3 + IEC‑104** protocol exchange | **GA (Phase 1)** — 15 protocol-expressible modules run as **real frames**: Modbus against a water-plant PLC (tank overflow, alarm), and **DNP3 SELECT/OPERATE** + **IEC‑104 C_DC commands** against a substation (breaker trip → bus de-energized, the CRASHOVERRIDE outage). Ground-truth detection signal and a **Wireshark-openable pcap** (Modbus 502, DNP3 20000, IEC‑104 2404). No Docker, no OT hardware. |
 
 **Important scope statement (put this in the RFP):** OT content runs in two
-tiers today, both safe and needing **no OT hardware**. (1) The **Modbus/TCP** and
-**DNP3** modules speak the **real protocol** to a simulated PLC/outstation with a
-process model — genuine frames (correct DNP3 CRC and function codes), a real
-process consequence (tank overflow; breaker trip → grid outage), and a Wireshark
-pcap. (2) The remaining modules (phishing, firmware, IEC‑104/61850/S7-specific,
-physical impact) are **high-fidelity narrated simulations** that emit the exact
-telemetry a defender should see. Both are safe to run air-gapped and ideal for
-operator awareness, detection engineering and IR drills. What is **not** GA yet
-is live **IEC‑104/61850/S7** and hands-on exploitation of a **virtual or physical
-PLC** — that is the phased plan below.
+tiers today, both safe and needing **no OT hardware**. (1) The **Modbus/TCP**,
+**DNP3** and **IEC 60870-5-104** modules speak the **real protocol** to a
+simulated PLC/outstation with a process model — genuine frames (correct DNP3 CRC,
+IEC‑104 APCI framing and real function codes/ASDUs), a real process consequence
+(tank overflow; breaker trip → grid outage), and a Wireshark pcap. (2) The
+remaining modules (phishing, firmware, IEC‑61850/S7-specific, physical impact)
+are **high-fidelity narrated simulations** that emit the exact telemetry a
+defender should see. Both are safe to run air-gapped and ideal for operator
+awareness, detection engineering and IR drills. What is **not** GA yet is live
+**IEC‑61850/S7** and hands-on exploitation of a **virtual or physical PLC** —
+that is the phased plan below.
 
 ---
 
@@ -50,12 +51,12 @@ A mature OT/SCADA range ultimately wants trainees to touch *something that
 behaves like a PLC*. Here is the honest gap between today's simulation tier and
 that, phased.
 
-### Phase 1 — Protocol-live simulators (Modbus: GA; other protocols: Committed)
+### Phase 1 — Protocol-live simulators (Modbus + DNP3 + IEC‑104: GA; IEC‑61850/S7: Committed)
 Replace the narration in each module with a **real protocol exchange against a
 software PLC/field simulator**, so the attack and the defender's packet capture
 are genuine.
 
-**Delivered (GA) — Modbus/TCP (water) and DNP3 (substation):**
+**Delivered (GA) — Modbus/TCP (water) and DNP3 + IEC‑104 (substation):**
 - A standard-library protocol engine (`cyberrange/otsim/`):
   - **Modbus/TCP** — a real PLC server + client (MBAP + function codes) with a
     **water-plant process model**: forcing the pump on and shutting the valve
@@ -63,22 +64,26 @@ are genuine.
   - **DNP3 (IEEE 1815)** — a real outstation + master with correct data-link
     framing and **CRC-16/DNP** (the algorithm Wireshark validates), the real
     function codes, and the defining grid primitive **SELECT-then-OPERATE of a
-    breaker CROB**. A **substation process model** turns a breaker trip into an
-    outage: the line de-energizes, the bus voltage drops to zero, loss of
-    availability is raised — the CRASHOVERRIDE outcome.
-- `modbus-sim` and `dnp3-sim` execution adapters: the **12 protocol-expressible
-  modules** (7 Modbus — point/tag enumeration, unauthorized command T0855,
-  modify parameter T0836, manipulation of control T0831, brute-force I/O T0806,
-  loss of control T0827, discovery; 5 DNP3 — integrity poll, SELECT/OPERATE a
-  breaker, feeder-opening outage, cold restart, disable reporting) run as **real
+    breaker CROB**.
+  - **IEC 60870-5-104** — a real controlled + controlling station with correct
+    **APCI framing** (I/S/U formats, sequence numbers, the STARTDT handshake)
+    and real **ASDUs** (C_IC interrogation, C_DC/C_SC breaker commands). The
+    other grid protocol Industroyer spoke.
+  - Both DNP3 and IEC‑104 drive a **substation process model**: a breaker
+    command de-energizes the line, drops the bus voltage to zero and raises loss
+    of availability — the CRASHOVERRIDE outcome.
+- `modbus-sim`, `dnp3-sim` and `iec104-sim` execution adapters: the **15
+  protocol-expressible modules** (7 Modbus, 5 DNP3, 3 IEC‑104) run as **real
   frames**, emitting `ot-protocol` events, an `ot-process-state` delta, a
-  ground-truth `detection-signal` (unauthorized control from a non-HMI/non-master
-  source), and a **Wireshark-openable `.pcap`** (Modbus on 502, DNP3 on 20000).
-  The **CRASHOVERRIDE scenario now runs live DNP3**. No Docker, no OT hardware.
+  ground-truth `detection-signal` (unauthorized control from a non-HMI /
+  non-master / non-controlling source), and a **Wireshark-openable `.pcap`**
+  (Modbus 502, DNP3 20000, IEC‑104 2404). The **CRASHOVERRIDE scenario runs live
+  DNP3**, with dedicated live DNP3 and IEC‑104 substation drills. No Docker, no
+  OT hardware.
 
 **Remaining (Committed):**
-- Protocol engines for **IEC‑104, IEC‑61850 (MMS/GOOSE) and S7**, so the rest of
-  the substation and the manufacturing modules go live the same way.
+- Protocol engines for **IEC‑61850 (MMS/GOOSE) and S7**, so the rest of the
+  substation and the manufacturing modules go live the same way.
 - Point the same client code at **OpenPLC / Conpot / GRFICS** containers in the
   Purdue topologies for cross-container realism, and surface the capture to the
   **Zeek/Suricata OT sensor** (`wazuh-suricata-zeek-ot`) already in the ranges.

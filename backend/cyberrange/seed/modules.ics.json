@@ -1566,5 +1566,151 @@
    ]
   },
   "signed": true
+ },
+ {
+  "id": "CR-ICS-I104-POLL",
+  "name": "IEC-104 station interrogation of substation points",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0801",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "common_address": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-104 controlled-station simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "IEC-104 C_IC interrogation from a non-controlling station",
+   "point enumeration",
+   "actcon/data/actterm"
+  ],
+  "cleanup": "None required; simulated controlled station is ephemeral and reset per run.",
+  "detection_notes": "An IEC-104 station interrogation from anything but the controlling station maps the substation.",
+  "live_protocol": "iec104/tcp",
+  "execution": {
+   "adapter": "iec104-sim",
+   "breakers": 2,
+   "ca": 1,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "interrogate",
+     "note": "IEC-104 station interrogation (C_IC) - enumerate points"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-I104-OPERATE",
+  "name": "IEC-104 command a breaker (C_DC)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0831"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "common_address": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-104 controlled-station simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "IEC-104 C_DC double command",
+   "control-direction command",
+   "breaker state change"
+  ],
+  "cleanup": "None required; simulated controlled station is ephemeral and reset per run.",
+  "detection_notes": "An IEC-104 control-direction command from a non-controlling station is the grid sabotage primitive.",
+  "live_protocol": "iec104/tcp",
+  "execution": {
+   "adapter": "iec104-sim",
+   "breakers": 2,
+   "ca": 1,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "interrogate",
+     "note": "poll breaker state"
+    },
+    {
+     "fn": "double_command",
+     "ioa": 1,
+     "control": "open",
+     "note": "C_DC: open breaker 1"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-I104-OUTAGE",
+  "name": "IEC-104 open feeders to cause an outage",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "common_address": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "IEC-104 controlled-station simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "multiple IEC-104 breaker commands",
+   "bus voltage collapse",
+   "loss of availability"
+  ],
+  "cleanup": "None required; simulated controlled station is ephemeral and reset per run.",
+  "detection_notes": "Multiple IEC-104 breaker commands dropping the bus is the CRASHOVERRIDE outage.",
+  "live_protocol": "iec104/tcp",
+  "execution": {
+   "adapter": "iec104-sim",
+   "breakers": 2,
+   "ca": 1,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "double_command",
+     "ioa": 1,
+     "control": "open",
+     "note": "open breaker 1"
+    },
+    {
+     "fn": "double_command",
+     "ioa": 2,
+     "control": "open",
+     "note": "open breaker 2 (bus outage)"
+    }
+   ]
+  },
+  "signed": true
  }
 ]
