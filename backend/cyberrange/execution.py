@@ -22,12 +22,16 @@ execution spec - never arbitrary input.
 
 from __future__ import annotations
 
+import base64
 import os
 import subprocess
 import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+
+from .otsim import modbus as _modbus
+from .otsim import pcap as _pcap
 
 _MAX_OUTPUT_LINES = 200
 _MAX_STDERR_CHARS = 2000
@@ -256,10 +260,147 @@ def build_result(module: dict, stdout: str, stderr: str, returncode: int,
     )
 
 
+class ModbusSimAdapter:
+    """Run an OT module as a REAL Modbus/TCP exchange against a simulated PLC.
+
+    Phase 1 of the OT/SCADA capability: instead of narrating the attack, this
+    opens an actual Modbus/TCP session to a software PLC (the otsim engine),
+    issues the module's declared protocol operations as genuine frames, lets a
+    process model turn the writes into a visible physical consequence (a tank
+    overflows, an alarm trips), and captures the whole exchange - including a
+    .pcap that dissects as Modbus in Wireshark. No Docker and no OT hardware
+    required; every frame on the wire is real.
+
+    The module's execution spec drives it:
+        {"adapter": "modbus-sim", "process_model": "water", "unit_id": 1,
+         "source": "attacker",  # anything but hmi/operator => unauthorized
+         "settle_ticks": 10,
+         "ops": [{"fn": "read_holding", "address": 0, "count": 5, "note": "..."},
+                 {"fn": "write_coil", "address": 0, "value": 1, "note": "..."}]}
+    """
+
+    real = True
+    _READ_FNS = {"read_coils", "read_holding"}
+    _WRITE_FNS = {"write_coil", "write_register", "write_registers", "write_coils"}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("hmi", "operator", "scada")
+        model = _modbus.make_model(spec.get("process_model", "water"))
+        server = _modbus.ModbusServer(model.store, on_write=model.on_write)
+        host, port = server.start()
+        baseline = model.snapshot()
+        records: list[dict] = []
+        frames: list[tuple[str, bytes]] = []
+        op_log: list[dict] = []
+        did_write = False
+        try:
+            client = _modbus.ModbusClient(host, port, unit=int(spec.get("unit_id", 1)))
+            with client:
+                for op in ops:
+                    fn = op.get("fn")
+                    addr = int(op.get("address", 0))
+                    entry = {"fn": fn, "address": addr, "note": op.get("note", "")}
+                    try:
+                        if fn == "read_holding":
+                            val, rq, rs = client.read_holding(addr, int(op.get("count", 1)))
+                        elif fn == "read_coils":
+                            val, rq, rs = client.read_coils(addr, int(op.get("count", 1)))
+                        elif fn == "write_coil":
+                            val, rq, rs = client.write_coil(addr, bool(op.get("value", 1)))
+                            did_write = True
+                        elif fn == "write_register":
+                            val, rq, rs = client.write_register(addr, int(op.get("value", 0)))
+                            did_write = True
+                        elif fn == "write_registers":
+                            val, rq, rs = client.write_registers(addr, list(op.get("values", [])))
+                            did_write = True
+                        elif fn == "write_coils":
+                            val, rq, rs = client.write_coils(addr, [bool(b) for b in op.get("values", [])])
+                            did_write = True
+                        else:
+                            raise ExecutionError(f"unknown modbus op: {fn}")
+                    except _modbus.ModbusError as exc:
+                        raise ExecutionError(f"modbus op {fn}@{addr} failed: {exc}")
+                    frames.append(("c2s", rq))
+                    frames.append(("s2c", rs))
+                    entry["result"] = val if not isinstance(val, bytes) else val.hex()
+                    entry["request_hex"] = rq.hex()
+                    entry["response_hex"] = rs.hex()
+                    op_log.append(entry)
+                    records.append({
+                        "kind": "ot-protocol", "technique_id": None,
+                        "payload": {"real": True, "protocol": "modbus/tcp",
+                                    "function": fn, "address": addr,
+                                    "request_hex": rq.hex(), "response_hex": rs.hex(),
+                                    "result": entry["result"], "note": op.get("note", "")},
+                    })
+            model.step(int(spec.get("settle_ticks", 8)))
+        finally:
+            server.stop()
+        final = model.snapshot()
+
+        # One real technique-tagged event per ATT&CK-for-ICS ID.
+        for tech in module.get("technique_ids", []):
+            records.append({
+                "kind": "ttp-exec", "technique_id": tech,
+                "payload": {"real": True, "adapter": "modbus-sim", "protocol": "modbus/tcp",
+                            "module": module["id"], "source": source,
+                            "ops": len(ops), "frames": len(frames)},
+            })
+        # The process consequence - what the HMI/historian would show.
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final
+                  if baseline.get(k) != final.get(k)}
+        records.append({
+            "kind": "ot-process-state", "technique_id": None,
+            "payload": {"real": True, "baseline": baseline, "final": final,
+                        "changed": deltas, "alarm": bool(final.get("high_level_alarm")
+                                                          or final.get("low_level_alarm"))},
+        })
+        # Ground-truth detection signal: a control write from a non-HMI source is
+        # the core OT red flag; enumeration from a non-HMI host is a softer one.
+        if did_write and not authorized:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0855",
+                "payload": {"real": True, "severity": "high",
+                            "signal": "unauthorized Modbus write from a non-HMI source",
+                            "source": source, "writes": model.writes_summary()},
+            })
+        elif not authorized and any(o["fn"] in self._READ_FNS for o in op_log):
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0861",
+                "payload": {"real": True, "severity": "medium",
+                            "signal": "point/tag enumeration from a non-HMI source",
+                            "source": source},
+            })
+        # Real capture - a Wireshark-openable Modbus pcap of the whole exchange.
+        if frames:
+            cap = _pcap.write_pcap(frames)
+            records.append({
+                "kind": "ot-capture", "technique_id": None,
+                "payload": {"real": True, "format": "pcap", "protocol": "modbus/tcp",
+                            "frames": len(frames), "filename": f"{module['id']}.pcap",
+                            "pcap_b64": base64.b64encode(cap).decode()},
+            })
+
+        outcome = "alarm tripped" if (final.get("high_level_alarm") or final.get("low_level_alarm")) else "no alarm"
+        return ExecutionResult(
+            real=True, records=records,
+            summary={"real": True, "adapter": "modbus-sim", "protocol": "modbus/tcp",
+                     "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                     "process_outcome": outcome, "changed": deltas},
+        )
+
+
 def select_adapter(module: dict, *, docker_ok: bool | None = None):
     """Pick the real Docker adapter when the module opts in and Docker is up;
-    otherwise fall back to simulation."""
+    the real Modbus/TCP simulator for OT modules (no Docker needed); otherwise
+    fall back to simulation."""
     spec = module.get("execution") or {}
+    if spec.get("adapter") == "modbus-sim":
+        return ModbusSimAdapter()
     if spec.get("adapter") == "docker":
         if docker_ok is None:
             docker_ok = docker_available()

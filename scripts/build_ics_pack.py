@@ -230,7 +230,71 @@ _M = [
 ]
 
 
+def _build_modbus_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = MODBUS_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"target_host": "host", "target_port": "port", "unit_id": "int"},
+        "preconditions": ["Range READY", "Modbus PLC simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "modbus/tcp",
+        "execution": {
+            "adapter": "modbus-sim",
+            "process_model": "water",
+            "unit_id": 1,
+            "source": spec["source"],
+            "settle_ticks": spec["settle_ticks"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
+# Phase 1: modules whose technique is a real Modbus operation run as a LIVE
+# protocol exchange (otsim engine) instead of narration - real frames, a real
+# process consequence, and a Wireshark-openable pcap. Keyed by short module id.
+# Water-plant point map: coil 0 pump, coil 1 valve; holding 0 level, 1 setpoint,
+# 2 pump_speed. (The other ICS modules - phishing, firmware, DNP3/IEC/S7 - stay
+# simulated for now; those protocols are the rest of Phase 1.)
+MODBUS_SPECS = {
+    "DISCO-001": {"source": "attacker", "settle_ticks": 4,
+                  "ops": [{"fn": "read_holding", "address": 0, "count": 8, "note": "enumerate holding registers (device/process map)"},
+                          {"fn": "read_coils", "address": 0, "count": 4, "note": "enumerate coils (actuator states)"}]},
+    "COLL-001": {"source": "attacker", "settle_ticks": 4,
+                 "ops": [{"fn": "read_coils", "address": 0, "count": 4, "note": "read coil points"},
+                         {"fn": "read_holding", "address": 0, "count": 6, "note": "read holding-register tags"}]},
+    "IPC-001": {"source": "attacker", "settle_ticks": 12,
+                "ops": [{"fn": "write_coil", "address": 0, "value": 1, "note": "force the pump ON (unauthorized command)"},
+                        {"fn": "write_coil", "address": 1, "value": 0, "note": "shut the discharge valve"}]},
+    "IPC-002": {"source": "attacker", "settle_ticks": 10,
+                "ops": [{"fn": "write_register", "address": 1, "value": 95, "note": "raise the level setpoint to an unsafe value"},
+                        {"fn": "write_register", "address": 2, "value": 100, "note": "drive pump speed to maximum"}]},
+    "IPC-003": {"source": "attacker", "settle_ticks": 12,
+                "ops": [{"fn": "write_coil", "address": 1, "value": 0, "note": "shut the discharge valve"},
+                        {"fn": "write_register", "address": 2, "value": 100, "note": "maximum pump speed - manipulate control"}]},
+    "IPC-005": {"source": "attacker", "settle_ticks": 6,
+                "ops": [{"fn": "write_coils", "address": 0, "values": [1, 0, 1, 0], "note": "brute-force toggle I/O points"},
+                        {"fn": "write_coils", "address": 0, "values": [1, 0, 0, 0], "note": "toggle again hunting for an effect"}]},
+    "IMP-004": {"source": "attacker", "settle_ticks": 14,
+                "ops": [{"fn": "write_coil", "address": 0, "value": 1, "note": "force pump ON"},
+                        {"fn": "write_coil", "address": 1, "value": 0, "note": "shut valve - operator loses control"},
+                        {"fn": "write_register", "address": 2, "value": 100, "note": "maximum pump speed"}]},
+}
+
+
 def build_module(mid, name, techniques, tactic, telemetry, detection, narration):
+    if mid in MODBUS_SPECS:
+        return _build_modbus_module(mid, name, techniques, tactic, telemetry, detection)
     narration_sh = (
         f"echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant';"
         f" echo '[ICS-SIM] tactic: {tactic}';"

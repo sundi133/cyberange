@@ -12,12 +12,13 @@
   "safety_class": "S1",
   "approval": "OT security content reviewer",
   "inputs": {
-   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
-   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
   },
   "preconditions": [
    "Range READY",
-   "OT simulation targets healthy"
+   "Modbus PLC simulator target up"
   ],
   "timeout_seconds": 300,
   "expected_telemetry": [
@@ -25,16 +26,28 @@
    "new connection flows",
    "device identification probes"
   ],
-  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
   "detection_notes": "Blue should see an unusual host enumerating controllers across the OT VLAN.",
+  "live_protocol": "modbus/tcp",
   "execution": {
-   "adapter": "docker",
-   "image": "alpine:3.19",
-   "network": "none",
-   "cmd": [
-    "sh",
-    "-c",
-    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Discovery'; echo '[ICS-SIM] technique(s): T0840, T0846'; echo '[ICS-SIM] action: enumerating OT assets and active connections on the control network'; echo '[ICS-SIM] expected defender telemetry: OT-segment scan alert; new connection flows; device identification probes'; echo '[ICS-SIM] complete'"
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 4,
+   "ops": [
+    {
+     "fn": "read_holding",
+     "address": 0,
+     "count": 8,
+     "note": "enumerate holding registers (device/process map)"
+    },
+    {
+     "fn": "read_coils",
+     "address": 0,
+     "count": 4,
+     "note": "enumerate coils (actuator states)"
+    }
    ]
   },
   "signed": true
@@ -446,12 +459,13 @@
   "safety_class": "S1",
   "approval": "OT security content reviewer",
   "inputs": {
-   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
-   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
   },
   "preconditions": [
    "Range READY",
-   "OT simulation targets healthy"
+   "Modbus PLC simulator target up"
   ],
   "timeout_seconds": 300,
   "expected_telemetry": [
@@ -459,16 +473,28 @@
    "project-file access",
    "address-space enumeration"
   ],
-  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
   "detection_notes": "Mass point/tag identification maps the process the attacker intends to manipulate.",
+  "live_protocol": "modbus/tcp",
   "execution": {
-   "adapter": "docker",
-   "image": "alpine:3.19",
-   "network": "none",
-   "cmd": [
-    "sh",
-    "-c",
-    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Collection'; echo '[ICS-SIM] technique(s): T0861'; echo '[ICS-SIM] action: enumerating PLC points and tags to map the controlled process'; echo '[ICS-SIM] expected defender telemetry: tag/point read bursts; project-file access; address-space enumeration'; echo '[ICS-SIM] complete'"
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 4,
+   "ops": [
+    {
+     "fn": "read_coils",
+     "address": 0,
+     "count": 4,
+     "note": "read coil points"
+    },
+    {
+     "fn": "read_holding",
+     "address": 0,
+     "count": 6,
+     "note": "read holding-register tags"
+    }
    ]
   },
   "signed": true
@@ -840,12 +866,13 @@
   "safety_class": "S1",
   "approval": "OT security content reviewer",
   "inputs": {
-   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
-   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
   },
   "preconditions": [
    "Range READY",
-   "OT simulation targets healthy"
+   "Modbus PLC simulator target up"
   ],
   "timeout_seconds": 300,
   "expected_telemetry": [
@@ -853,16 +880,28 @@
    "command from non-HMI host",
    "out-of-range write"
   ],
-  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
   "detection_notes": "An unauthorized command message from a non-HMI host is the core OT attack primitive.",
+  "live_protocol": "modbus/tcp",
   "execution": {
-   "adapter": "docker",
-   "image": "alpine:3.19",
-   "network": "none",
-   "cmd": [
-    "sh",
-    "-c",
-    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impair Process Control'; echo '[ICS-SIM] technique(s): T0855'; echo '[ICS-SIM] action: sending an unauthorized Modbus/DNP3 command to write a coil/register'; echo '[ICS-SIM] expected defender telemetry: unauthorized write to coil/register; command from non-HMI host; out-of-range write'; echo '[ICS-SIM] complete'"
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 12,
+   "ops": [
+    {
+     "fn": "write_coil",
+     "address": 0,
+     "value": 1,
+     "note": "force the pump ON (unauthorized command)"
+    },
+    {
+     "fn": "write_coil",
+     "address": 1,
+     "value": 0,
+     "note": "shut the discharge valve"
+    }
    ]
   },
   "signed": true
@@ -879,12 +918,13 @@
   "safety_class": "S1",
   "approval": "OT security content reviewer",
   "inputs": {
-   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
-   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
   },
   "preconditions": [
    "Range READY",
-   "OT simulation targets healthy"
+   "Modbus PLC simulator target up"
   ],
   "timeout_seconds": 300,
   "expected_telemetry": [
@@ -892,16 +932,28 @@
    "parameter drift",
    "alarm limit edit"
   ],
-  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
   "detection_notes": "A changed setpoint/parameter pushes the process toward an unsafe state.",
+  "live_protocol": "modbus/tcp",
   "execution": {
-   "adapter": "docker",
-   "image": "alpine:3.19",
-   "network": "none",
-   "cmd": [
-    "sh",
-    "-c",
-    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impair Process Control'; echo '[ICS-SIM] technique(s): T0836'; echo '[ICS-SIM] action: modifying a controller setpoint/parameter to move the process off-normal'; echo '[ICS-SIM] expected defender telemetry: setpoint change; parameter drift; alarm limit edit'; echo '[ICS-SIM] complete'"
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 10,
+   "ops": [
+    {
+     "fn": "write_register",
+     "address": 1,
+     "value": 95,
+     "note": "raise the level setpoint to an unsafe value"
+    },
+    {
+     "fn": "write_register",
+     "address": 2,
+     "value": 100,
+     "note": "drive pump speed to maximum"
+    }
    ]
   },
   "signed": true
@@ -918,12 +970,13 @@
   "safety_class": "S1",
   "approval": "OT security content reviewer",
   "inputs": {
-   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
-   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
   },
   "preconditions": [
    "Range READY",
-   "OT simulation targets healthy"
+   "Modbus PLC simulator target up"
   ],
   "timeout_seconds": 300,
   "expected_telemetry": [
@@ -931,16 +984,28 @@
    "control loop override",
    "manual->auto flips"
   ],
-  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
   "detection_notes": "Direct manipulation of control seizes the process from the operator.",
+  "live_protocol": "modbus/tcp",
   "execution": {
-   "adapter": "docker",
-   "image": "alpine:3.19",
-   "network": "none",
-   "cmd": [
-    "sh",
-    "-c",
-    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impair Process Control'; echo '[ICS-SIM] technique(s): T0831'; echo '[ICS-SIM] action: manipulating control of the process by driving actuators directly'; echo '[ICS-SIM] expected defender telemetry: actuator commands without operator; control loop override; manual->auto flips'; echo '[ICS-SIM] complete'"
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 12,
+   "ops": [
+    {
+     "fn": "write_coil",
+     "address": 1,
+     "value": 0,
+     "note": "shut the discharge valve"
+    },
+    {
+     "fn": "write_register",
+     "address": 2,
+     "value": 100,
+     "note": "maximum pump speed - manipulate control"
+    }
    ]
   },
   "signed": true
@@ -997,12 +1062,13 @@
   "safety_class": "S1",
   "approval": "OT security content reviewer",
   "inputs": {
-   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
-   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
   },
   "preconditions": [
    "Range READY",
-   "OT simulation targets healthy"
+   "Modbus PLC simulator target up"
   ],
   "timeout_seconds": 300,
   "expected_telemetry": [
@@ -1010,16 +1076,38 @@
    "actuator chatter",
    "wear/trip conditions"
   ],
-  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
   "detection_notes": "Brute-forcing I/O hunts for an effect and stresses equipment.",
+  "live_protocol": "modbus/tcp",
   "execution": {
-   "adapter": "docker",
-   "image": "alpine:3.19",
-   "network": "none",
-   "cmd": [
-    "sh",
-    "-c",
-    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impair Process Control'; echo '[ICS-SIM] technique(s): T0806'; echo '[ICS-SIM] action: brute-forcing I/O points to find and force an effect on the process'; echo '[ICS-SIM] expected defender telemetry: rapid I/O toggling; actuator chatter; wear/trip conditions'; echo '[ICS-SIM] complete'"
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 6,
+   "ops": [
+    {
+     "fn": "write_coils",
+     "address": 0,
+     "values": [
+      1,
+      0,
+      1,
+      0
+     ],
+     "note": "brute-force toggle I/O points"
+    },
+    {
+     "fn": "write_coils",
+     "address": 0,
+     "values": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "note": "toggle again hunting for an effect"
+    }
    ]
   },
   "signed": true
@@ -1156,12 +1244,13 @@
   "safety_class": "S1",
   "approval": "OT security content reviewer",
   "inputs": {
-   "target_zone": "enum[l0,l1,l2,l3,l3.5]",
-   "protocol": "enum[modbus,dnp3,iec104,iec61850,s7,ethernetip]"
+   "target_host": "host",
+   "target_port": "port",
+   "unit_id": "int"
   },
   "preconditions": [
    "Range READY",
-   "OT simulation targets healthy"
+   "Modbus PLC simulator target up"
   ],
   "timeout_seconds": 300,
   "expected_telemetry": [
@@ -1169,16 +1258,34 @@
    "runaway process",
    "operator intervention fails"
   ],
-  "cleanup": "None required; simulated OT action writes no persistent state.",
+  "cleanup": "None required; simulated PLC is ephemeral and reset per run.",
   "detection_notes": "Loss of control means operator commands no longer reach or move the process.",
+  "live_protocol": "modbus/tcp",
   "execution": {
-   "adapter": "docker",
-   "image": "alpine:3.19",
-   "network": "none",
-   "cmd": [
-    "sh",
-    "-c",
-    "echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant'; echo '[ICS-SIM] tactic: Impact'; echo '[ICS-SIM] technique(s): T0827'; echo '[ICS-SIM] action: causing loss of control so operator commands no longer affect the process'; echo '[ICS-SIM] expected defender telemetry: commands rejected/ignored; runaway process; operator intervention fails'; echo '[ICS-SIM] complete'"
+   "adapter": "modbus-sim",
+   "process_model": "water",
+   "unit_id": 1,
+   "source": "attacker",
+   "settle_ticks": 14,
+   "ops": [
+    {
+     "fn": "write_coil",
+     "address": 0,
+     "value": 1,
+     "note": "force pump ON"
+    },
+    {
+     "fn": "write_coil",
+     "address": 1,
+     "value": 0,
+     "note": "shut valve - operator loses control"
+    },
+    {
+     "fn": "write_register",
+     "address": 2,
+     "value": 100,
+     "note": "maximum pump speed"
+    }
    ]
   },
   "signed": true

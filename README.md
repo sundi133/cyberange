@@ -202,8 +202,10 @@ Seeded content: **50 scenarios** (36 IT + a 14-drill **OT/SCADA pack**),
 Enterprise and **ATT&CK for ICS** matrices, **55 detection rules**, and
 **5 topology templates** (including 3 Purdue-model OT ranges) - far exceeding
 the MVP scope in the spec (§10, which called for 7 scenarios and 24 modules).
-The OT/SCADA pack and its gap plan are described in
-[OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
+The OT/SCADA pack runs its Modbus-expressible attacks as **live Modbus/TCP**
+(real frames against a simulated PLC with a process model, plus a
+Wireshark-openable pcap — `cyberrange/otsim/`, no Docker needed); the pack and
+its phased gap plan are in [OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
 
 ## Roles & auth
 

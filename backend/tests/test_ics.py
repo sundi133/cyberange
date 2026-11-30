@@ -58,13 +58,25 @@ class IcsModulesTest(unittest.TestCase):
     def test_platform_is_ics(self):
         self.assertTrue(all(m.get("platform") == "ics" for m in self.mods))
 
-    def test_executable_simulation(self):
-        # Every module must be runnable (has a docker execution block) and
-        # advertise itself as a safe simulation in its narration.
+    def test_executable(self):
+        # Every module is runnable via one of two adapters: a narrated docker
+        # simulation, or (Phase 1) a live Modbus/TCP exchange with declared ops.
         for m in self.mods:
             ex = m.get("execution", {})
-            self.assertEqual(ex.get("adapter"), "docker", m["id"])
-            self.assertIn("ICS-SIM", " ".join(ex.get("cmd", [])), m["id"])
+            adapter = ex.get("adapter")
+            self.assertIn(adapter, ("docker", "modbus-sim"), m["id"])
+            if adapter == "docker":
+                self.assertIn("ICS-SIM", " ".join(ex.get("cmd", [])), m["id"])
+            else:
+                self.assertTrue(ex.get("ops"), f"{m['id']} modbus-sim with no ops")
+                self.assertEqual(m.get("live_protocol"), "modbus/tcp", m["id"])
+
+    def test_live_protocol_modules_present(self):
+        # Phase 1 upgraded the Modbus-expressible techniques to real protocol.
+        live = [m for m in self.mods if m.get("execution", {}).get("adapter") == "modbus-sim"]
+        self.assertGreaterEqual(len(live), 6)
+        tids = {t for m in live for t in m["technique_ids"]}
+        self.assertIn("T0855", tids)   # unauthorized command message, live
 
     def test_searchable_by_ics_platform(self):
         found = catalog.search_modules(platform="ics")

@@ -28,15 +28,18 @@ first-class, cohesive pack merged into the catalog:
 | **Purdue-model** reference ranges | **GA** — 3 topologies (water/wastewater, electrical substation, manufacturing cell with a safety system) modelling Purdue Levels 0–3.5 with an OT DMZ and `default-deny` egress. |
 | **Framework crosswalk** | **GA** — every ICS technique maps to NIST CSF / NICE / CIS / CAE, including the OT-specific CAE unit *Industrial Control Systems Security* and the NICE *Control Systems Security Analyst* role, so accreditation-evidence reports include OT coverage. |
 | Red vs Blue on OT | **GA** — each scenario has red objectives (reach and manipulate the process) and blue objectives (detect provenance, alarm/reporting tampering, restore control). |
+| **Live Modbus/TCP** protocol exchange | **GA (Phase 1)** — 7 Modbus-expressible modules run as **real frames** against a simulated PLC with a process model (tank overflow, alarm trip), emitting a ground-truth detection signal and a **Wireshark-openable pcap**. No Docker, no OT hardware. |
 
-**Important scope statement (put this in the RFP):** today's OT modules are
-**high-fidelity simulations**. Each runs in a safe container that narrates the
-OT action and the exact telemetry a defender should see; it does **not** speak a
-live fieldbus protocol to a real or virtual PLC. This is deliberate — it makes
-the content safe to ship, run air-gapped, and use for Blue-team detection and
-tabletop/process training **without any OT lab hardware**. It is the right
-starting tier for operator awareness, detection engineering, and IR muscle
-memory. It is **not** a hands-on-PLC emulator yet — that is the gap plan below.
+**Important scope statement (put this in the RFP):** OT content runs in two
+tiers today, both safe and needing **no OT hardware**. (1) The **Modbus/TCP**
+modules speak the **real protocol** to a simulated PLC with a process model —
+genuine frames, a real process consequence, and a Wireshark pcap. (2) The
+remaining modules (phishing, firmware, DNP3/IEC/S7-specific, physical impact)
+are **high-fidelity narrated simulations** that emit the exact telemetry a
+defender should see. Both are safe to run air-gapped and ideal for operator
+awareness, detection engineering and IR drills. What is **not** GA yet is
+hands-on exploitation of a **virtual or physical PLC** with live DNP3/IEC/S7 —
+that is the phased plan below.
 
 ---
 
@@ -46,20 +49,34 @@ A mature OT/SCADA range ultimately wants trainees to touch *something that
 behaves like a PLC*. Here is the honest gap between today's simulation tier and
 that, phased.
 
-### Phase 1 — Protocol-live simulators (Committed)
+### Phase 1 — Protocol-live simulators (Modbus: GA; other protocols: Committed)
 Replace the narration in each module with a **real protocol exchange against a
 software PLC/field simulator**, so the attack and the defender's packet capture
-are genuine:
+are genuine.
 
-- Software field simulators in the Purdue topologies: **OpenPLC** (Modbus/TCP,
-  DNP3), **Conpot**/**GRFICS** (process + HMI), IEC-104 / IEC‑61850 simulators
-  for the substation range, an S7 (Siemens) simulator for manufacturing.
-- Modules issue actual `Modbus write`, `IEC‑104 control`, `S7 program` messages
-  to the simulator; Blue gets **real Zeek/Suricata OT protocol logs** on the
-  sensor VM already in the topology (`wazuh-suricata-zeek-ot`).
-- Deliverable: the existing 31 modules upgraded from `adapter: narration` to
-  `adapter: ot-sim`, no change to scenarios or scoring. Runs in containers/VMs —
-  **still no physical hardware**.
+**Delivered (GA) — Modbus/TCP:**
+- A standard-library Modbus/TCP engine (`cyberrange/otsim/`): a real PLC
+  server + client speaking the actual wire protocol (MBAP + function codes),
+  with a **water-plant process model** so writes have a visible consequence
+  (force the pump on and shut the valve → the tank overflows and the high-level
+  alarm trips).
+- A `modbus-sim` execution adapter: the **7 Modbus-expressible modules**
+  (point/tag enumeration, unauthorized command T0855, modify parameter T0836,
+  manipulation of control T0831, brute-force I/O T0806, loss of control T0827,
+  OT discovery) now run as **real frames**, emitting `ot-protocol` events,
+  an `ot-process-state` delta, a ground-truth `detection-signal` (an
+  unauthorized write from a non-HMI source), and a **Wireshark-openable `.pcap`**
+  of the exchange. Runs with **no Docker and no OT hardware** — the frames are
+  real either way.
+
+**Remaining (Committed):**
+- Protocol engines for **DNP3, IEC‑104, IEC‑61850 and S7**, so the substation
+  and manufacturing modules go live the same way Modbus has.
+- Point the same client code at **OpenPLC / Conpot / GRFICS** containers in the
+  Purdue topologies for cross-container realism, and surface the capture to the
+  **Zeek/Suricata OT sensor** (`wazuh-suricata-zeek-ot`) already in the ranges.
+- The remaining 24 narration modules (phishing, firmware, impact) upgraded where
+  a protocol exchange is meaningful.
 
 ### Phase 2 — Virtual PLC tier & physical-PLC bridge (Committed)
 For customers who want hands-on controller realism:
