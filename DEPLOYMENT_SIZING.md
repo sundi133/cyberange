@@ -71,6 +71,32 @@ Notes:
 
 ---
 
+### Can it all be one box?
+
+**Yes.** For a single training room, one server is the recommended deployment —
+Proxmox VE (or KVM) on a single node runs the control plane, the Linux
+containers, the Windows/AD VMs and the OT sims together. You only need more than
+one box when you cross a single machine's RAM ceiling or you want
+high-availability.
+
+| One-box build | Hosts | Spec |
+|---|---|---|
+| **Shared-range 20-seat room** (recommended) | control plane + a few concurrent full ranges | 1 socket, **32–48 cores**, **384 GB RAM**, 2–4 TB NVMe, 10 GbE + VLAN — a 1U/2U server |
+| **20 fully isolated ranges on one box** (worst case) | 20 × `TOPO-STD5` | dual socket, **64–96 cores**, **~1 TB RAM**, 4–8 TB NVMe (ZFS), dual 10/25 GbE |
+
+**Where one box stops:** a dual-socket server scales to ~1–1.5 TB RAM before cost
+runs away — roughly **35–50 concurrent full Windows ranges**. Past that, or if a
+single hardware failure must not take down all training, move to a **2–3 node
+Proxmox cluster** with shared/Ceph storage.
+
+**One-box caveats to plan for:**
+- **Single point of failure** — use ECC RAM, redundant PSUs, a UPS, and keep
+  templates/backups off-box.
+- **Boot storms** — 20 Windows VMs starting at once hammers one NVMe/CPU; stagger
+  provisioning and rely on linked clones on fast NVMe.
+- **Noisy neighbours** — set per-VM CPU/RAM limits (Proxmox enforces them) so one
+  range can't starve another.
+
 ## 4. End-to-end build
 
 1. **Virtualization layer.** Install **Proxmox VE** (the provisioner targets it
