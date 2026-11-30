@@ -270,6 +270,17 @@ Postgres/service credentials and enforces access in the RBAC layer, so
 row-level security is optional. The same code is verified against real Postgres
 in CI-style tests; SQLite remains the default so nothing needs Postgres to run.
 
+## On-prem sizing & cloud testing
+
+To run CyberRange on-premises with **real Linux and Windows targets**:
+- **[docs/ONPREM_RUNBOOK.md](docs/ONPREM_RUNBOOK.md)** — the step-by-step install
+  runbook (Proxmox host, API token, Linux + Windows + DC templates, control-plane
+  env, validation, day-2 ops, troubleshooting).
+- **[DEPLOYMENT_SIZING.md](DEPLOYMENT_SIZING.md)** — how much hardware it takes
+  (one box vs a cluster, RAM sizing), why Windows needs KVM VMs rather than
+  containers, and how to **test it on a single cloud VM** (incl. the Google Cloud
+  nested-virtualization requirement and rough costs).
+
 ## Deploy to Railway
 
 The app is a single Docker service and deploys to [Railway](https://railway.app)
