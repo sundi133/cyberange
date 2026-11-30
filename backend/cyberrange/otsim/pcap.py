@@ -48,9 +48,11 @@ def _eth(src_mac: bytes, dst_mac: bytes) -> bytes:
 
 
 def write_pcap(frames, *, attacker_ip: str = "10.40.3.66",
-               plc_ip: str = "10.40.1.10", client_port: int = 50502) -> bytes:
+               plc_ip: str = "10.40.1.10", client_port: int = 50502,
+               server_port: int = 502) -> bytes:
     """frames: list of (direction, payload_bytes), direction in {'c2s','s2c'}.
-    Returns the bytes of a libpcap file."""
+    `server_port` is the OT protocol's TCP port (502 Modbus, 20000 DNP3) so the
+    capture dissects correctly. Returns the bytes of a libpcap file."""
     out = bytearray()
     out += struct.pack("<IHHiIII", _PCAP_MAGIC, 2, 4, 0, 0, 65535, _LINKTYPE_ETHERNET)
     cseq, sseq = 1000, 2000
@@ -59,12 +61,12 @@ def write_pcap(frames, *, attacker_ip: str = "10.40.3.66",
         if direction == "c2s":
             eth = _eth(_ATTACKER_MAC, _PLC_MAC)
             ip = _ip(attacker_ip, plc_ip, 20 + len(payload))
-            tcp = _tcp(client_port, 502, cseq, sseq, len(payload))
+            tcp = _tcp(client_port, server_port, cseq, sseq, len(payload))
             cseq += len(payload)
         else:
             eth = _eth(_PLC_MAC, _ATTACKER_MAC)
             ip = _ip(plc_ip, attacker_ip, 20 + len(payload))
-            tcp = _tcp(502, client_port, sseq, cseq, len(payload))
+            tcp = _tcp(server_port, client_port, sseq, cseq, len(payload))
             sseq += len(payload)
         frame = eth + ip + tcp + payload
         out += struct.pack("<IIII", ts, i * 1000, len(frame), len(frame))

@@ -59,24 +59,34 @@ class IcsModulesTest(unittest.TestCase):
         self.assertTrue(all(m.get("platform") == "ics" for m in self.mods))
 
     def test_executable(self):
-        # Every module is runnable via one of two adapters: a narrated docker
-        # simulation, or (Phase 1) a live Modbus/TCP exchange with declared ops.
+        # Every module is runnable via a narrated docker simulation or (Phase 1)
+        # a live protocol exchange (Modbus/TCP or DNP3/TCP) with declared ops.
+        live_protocols = {"modbus-sim": "modbus/tcp", "dnp3-sim": "dnp3/tcp"}
         for m in self.mods:
             ex = m.get("execution", {})
             adapter = ex.get("adapter")
-            self.assertIn(adapter, ("docker", "modbus-sim"), m["id"])
+            self.assertIn(adapter, ("docker", "modbus-sim", "dnp3-sim"), m["id"])
             if adapter == "docker":
                 self.assertIn("ICS-SIM", " ".join(ex.get("cmd", [])), m["id"])
             else:
-                self.assertTrue(ex.get("ops"), f"{m['id']} modbus-sim with no ops")
-                self.assertEqual(m.get("live_protocol"), "modbus/tcp", m["id"])
+                self.assertTrue(ex.get("ops"), f"{m['id']} {adapter} with no ops")
+                self.assertEqual(m.get("live_protocol"), live_protocols[adapter], m["id"])
 
     def test_live_protocol_modules_present(self):
-        # Phase 1 upgraded the Modbus-expressible techniques to real protocol.
-        live = [m for m in self.mods if m.get("execution", {}).get("adapter") == "modbus-sim"]
-        self.assertGreaterEqual(len(live), 6)
-        tids = {t for m in live for t in m["technique_ids"]}
+        # Phase 1 upgraded the protocol-expressible techniques to real frames.
+        modbus = [m for m in self.mods if m.get("execution", {}).get("adapter") == "modbus-sim"]
+        dnp3 = [m for m in self.mods if m.get("execution", {}).get("adapter") == "dnp3-sim"]
+        self.assertGreaterEqual(len(modbus), 6)
+        self.assertGreaterEqual(len(dnp3), 4)   # substation DNP3
+        tids = {t for m in (modbus + dnp3) for t in m["technique_ids"]}
         self.assertIn("T0855", tids)   # unauthorized command message, live
+
+    def test_crashoverride_scenario_uses_live_dnp3(self):
+        cr = catalog.get_scenario("CR-ICS-S-POWER-CRASHOVERRIDE")
+        self.assertIsNotNone(cr)
+        live = [mid for mid in cr["module_ids"]
+                if (catalog.get_module(mid) or {}).get("live_protocol") == "dnp3/tcp"]
+        self.assertGreaterEqual(len(live), 3)
 
     def test_searchable_by_ics_platform(self):
         found = catalog.search_modules(platform="ics")

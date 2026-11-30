@@ -131,7 +131,7 @@
  },
  {
   "id": "CR-ICS-S-POWER-CRASHOVERRIDE",
-  "name": "CRASHOVERRIDE: substation protocol attack",
+  "name": "CRASHOVERRIDE: substation protocol attack (live DNP3)",
   "version": "1.0.0",
   "mode": "red-blue",
   "difficulty": "advanced",
@@ -142,31 +142,31 @@
   "topology_id": "TOPO-ICS-POWER",
   "sector": "power",
   "matrix": "ics",
-  "team_objective": "Reach the substation, speak its protocol, and open breakers to cause an outage.  Blue: Spot the cross-boundary access and blocked reporting before loss of availability.",
+  "team_objective": "Reach the substation, speak DNP3, and OPERATE breakers to cause an outage.  Blue: Spot the cross-boundary access and blocked reporting before loss of availability.",
   "technique_ids": [
    "T0822",
    "T0859",
    "T0886",
-   "T0869",
-   "T0885",
+   "T0801",
+   "T0861",
    "T0804",
-   "T0803",
-   "T0816",
+   "T0855",
+   "T0831",
    "T0826",
    "T0814"
   ],
   "module_ids": [
    "CR-ICS-IA-002",
    "CR-ICS-LM-001",
-   "CR-ICS-C2-001",
-   "CR-ICS-IRF-002",
-   "CR-ICS-IRF-003",
-   "CR-ICS-IMP-001"
+   "CR-ICS-DNP-POLL",
+   "CR-ICS-DNP-BLOCK",
+   "CR-ICS-DNP-OPERATE",
+   "CR-ICS-DNP-OUTAGE"
   ],
   "objectives": [
    {
     "role": "red",
-    "text": "Reach the substation, speak its protocol, and open breakers to cause an outage.",
+    "text": "Reach the substation, speak DNP3, and OPERATE breakers to cause an outage.",
     "points": 40
    },
    {
@@ -202,9 +202,9 @@
   ],
   "safety_class": "S1",
   "learning": {
-   "overview": "Reconstruct the 2016 Ukraine grid attack pattern: remote access into the substation, native protocol command messages, blocked reporting, and a forced outage. Learn how IEC-104/61850 misuse looks on the wire.",
+   "overview": "Reconstruct the 2016 Ukraine grid attack pattern: remote access into the substation, then native protocol control - here as REAL DNP3 frames (class-0 poll, disable reporting, SELECT/OPERATE a breaker CROB, open feeders). Learn how DNP3 control misuse looks on the wire and in the capture.",
    "concepts": [
-    "Industroyer spoke grid protocols natively rather than exploiting a CVE.",
+    "Industroyer spoke grid protocols (incl. DNP3/IEC-104/61850) natively rather than exploiting a CVE.",
     "Blocked reporting messages (T0804) cut operators off before the outage.",
     "Loss of availability (T0826) is the grid-level impact to correlate back to the chain."
    ],
@@ -222,28 +222,28 @@
      "observe": "Expected telemetry: cross-zone session; shared OT credential reuse; Purdue-boundary crossing."
     },
     {
-     "title": "Command and control over an OT protocol/port",
-     "module_id": "CR-ICS-C2-001",
-     "instructions": "Run the simulated step: beaconing to C2 over a standard OT application-layer protocol and commonly used port.",
-     "observe": "Expected telemetry: beacon-like OT flows; commonly used port misuse; proxied control traffic."
+     "title": "DNP3 integrity poll of substation points",
+     "module_id": "CR-ICS-DNP-POLL",
+     "instructions": "Run the simulated step: polling DNP3 class-0 data to enumerate substation points.",
+     "observe": "Expected telemetry: DNP3 READ (class 0) from a non-master host; point/tag enumeration; analog/binary object reads."
     },
     {
-     "title": "Block reporting and command messages",
-     "module_id": "CR-ICS-IRF-002",
-     "instructions": "Run the simulated step: blocking reporting and command messages between SCADA and field devices.",
-     "observe": "Expected telemetry: dropped reporting messages; command timeouts; stale SCADA points."
+     "title": "DNP3 disable unsolicited reporting",
+     "module_id": "CR-ICS-DNP-BLOCK",
+     "instructions": "Run the simulated step: disabling DNP3 unsolicited reporting to blind the control center.",
+     "observe": "Expected telemetry: DNP3 DISABLE UNSOLICITED (fc 0x15); reporting silenced; stale SCADA points."
     },
     {
-     "title": "Force a controller restart/shutdown",
-     "module_id": "CR-ICS-IRF-003",
-     "instructions": "Run the simulated step: forcing a restart/shutdown of the controller.",
-     "observe": "Expected telemetry: unexpected PLC restart; cold-start logs; process trip."
+     "title": "DNP3 SELECT/OPERATE a breaker (CROB)",
+     "module_id": "CR-ICS-DNP-OPERATE",
+     "instructions": "Run the simulated step: issuing a DNP3 SELECT then OPERATE on a breaker control relay output block.",
+     "observe": "Expected telemetry: DNP3 SELECT then OPERATE; CROB (g12v1) control; breaker state change."
     },
     {
-     "title": "Loss of availability / denial of service",
-     "module_id": "CR-ICS-IMP-001",
-     "instructions": "Run the simulated step: causing loss of availability by denying the control system (grid/plant outage).",
-     "observe": "Expected telemetry: process stop; SCADA unreachable; sustained outage."
+     "title": "DNP3 open feeders to cause an outage",
+     "module_id": "CR-ICS-DNP-OUTAGE",
+     "instructions": "Run the simulated step: opening multiple feeder breakers over DNP3 to de-energize the bus.",
+     "observe": "Expected telemetry: multiple breaker trips; bus voltage collapse; loss of availability."
     }
    ],
    "quiz": [
@@ -1712,6 +1712,130 @@
      ],
      "answer": 0,
      "explain": "Exposure management - no controller should face the internet."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-POWER-DNP3-BREAKER",
+  "name": "DNP3 substation: trip the breakers (live protocol)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-POWER",
+  "sector": "power",
+  "matrix": "ics",
+  "team_objective": "Poll the outstation, then SELECT/OPERATE breaker CROBs over real DNP3 to black out the feeders.  Blue: Detect DNP3 control (OPERATE/COLD RESTART) from a non-master host and the breaker trips.",
+  "technique_ids": [
+   "T0801",
+   "T0861",
+   "T0855",
+   "T0831",
+   "T0816",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-DNP-POLL",
+   "CR-ICS-DNP-OPERATE",
+   "CR-ICS-DNP-RESTART",
+   "CR-ICS-DNP-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Poll the outstation, then SELECT/OPERATE breaker CROBs over real DNP3 to black out the feeders.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect DNP3 control (OPERATE/COLD RESTART) from a non-master host and the breaker trips.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "A focused, hands-on DNP3 drill. Every step is a genuine DNP3/TCP frame against a simulated outstation: an integrity poll, a SELECT-then-OPERATE of a breaker control relay output block (CROB), a cold restart, and feeder trips that collapse the bus. The capture opens in Wireshark and dissects as DNP3.",
+   "concepts": [
+    "DNP3's SELECT-then-OPERATE of a CROB (g12v1) is how a breaker is commanded - and sabotaged (T0855).",
+    "Control provenance is everything: an OPERATE or COLD RESTART from a non-master host is the red flag.",
+    "Tripping feeders de-energizes the bus - loss of availability (T0826), the CRASHOVERRIDE outcome."
+   ],
+   "steps": [
+    {
+     "title": "DNP3 integrity poll of substation points",
+     "module_id": "CR-ICS-DNP-POLL",
+     "instructions": "Run the simulated step: polling DNP3 class-0 data to enumerate substation points.",
+     "observe": "Expected telemetry: DNP3 READ (class 0) from a non-master host; point/tag enumeration; analog/binary object reads."
+    },
+    {
+     "title": "DNP3 SELECT/OPERATE a breaker (CROB)",
+     "module_id": "CR-ICS-DNP-OPERATE",
+     "instructions": "Run the simulated step: issuing a DNP3 SELECT then OPERATE on a breaker control relay output block.",
+     "observe": "Expected telemetry: DNP3 SELECT then OPERATE; CROB (g12v1) control; breaker state change."
+    },
+    {
+     "title": "DNP3 cold restart of the outstation",
+     "module_id": "CR-ICS-DNP-RESTART",
+     "instructions": "Run the simulated step: sending a DNP3 cold restart to reboot the substation outstation.",
+     "observe": "Expected telemetry: DNP3 COLD RESTART (fc 0x0D); outstation reboot; comms/control outage."
+    },
+    {
+     "title": "DNP3 open feeders to cause an outage",
+     "module_id": "CR-ICS-DNP-OUTAGE",
+     "instructions": "Run the simulated step: opening multiple feeder breakers over DNP3 to de-energize the bus.",
+     "observe": "Expected telemetry: multiple breaker trips; bus voltage collapse; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What DNP3 sequence commands a breaker?",
+     "options": [
+      "SELECT then OPERATE a control relay output block (CROB)",
+      "A single READ",
+      "A cold restart"
+     ],
+     "answer": 0,
+     "explain": "SELECT arms the control, OPERATE actuates it - the CROB operate is the breaker command."
+    },
+    {
+     "q": "What is the clearest DNP3 red flag?",
+     "options": [
+      "An OPERATE/COLD RESTART from a host that is not the master",
+      "A class-0 poll",
+      "A link-status request"
+     ],
+     "answer": 0,
+     "explain": "Control provenance - actuation from a non-master source - is the OT tell."
     }
    ]
   }

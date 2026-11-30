@@ -1328,5 +1328,243 @@
    ]
   },
   "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-POLL",
+  "name": "DNP3 integrity poll of substation points",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0801",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 READ (class 0) from a non-master host",
+   "point/tag enumeration",
+   "analog/binary object reads"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "A DNP3 class-0 poll from anything but the master maps the substation's points.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read_class0",
+     "note": "DNP3 class-0 integrity poll (enumerate points)"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-OPERATE",
+  "name": "DNP3 SELECT/OPERATE a breaker (CROB)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0831"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 SELECT then OPERATE",
+   "CROB (g12v1) control",
+   "breaker state change"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "SELECT-then-OPERATE of a CROB from a non-master host is the grid sabotage primitive.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read_class0",
+     "note": "poll breaker state"
+    },
+    {
+     "fn": "select",
+     "index": 0,
+     "control": "trip",
+     "note": "SELECT (arm) breaker 1 trip"
+    },
+    {
+     "fn": "operate",
+     "index": 0,
+     "control": "trip",
+     "note": "OPERATE: trip breaker 1"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-OUTAGE",
+  "name": "DNP3 open feeders to cause an outage",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "multiple breaker trips",
+   "bus voltage collapse",
+   "loss of availability"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "Multiple breaker OPERATEs dropping the bus is the CRASHOVERRIDE outage.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "operate",
+     "index": 0,
+     "control": "trip",
+     "note": "trip breaker 1"
+    },
+    {
+     "fn": "direct_operate",
+     "index": 1,
+     "control": "trip",
+     "note": "DIRECT OPERATE: trip breaker 2"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-RESTART",
+  "name": "DNP3 cold restart of the outstation",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0816"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 COLD RESTART (fc 0x0D)",
+   "outstation reboot",
+   "comms/control outage"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "A DNP3 cold restart reboots the outstation, dropping control and view.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "cold_restart",
+     "note": "DNP3 COLD RESTART the outstation"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-DNP-BLOCK",
+  "name": "DNP3 disable unsolicited reporting",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0804"
+  ],
+  "tactic": "Inhibit Response Function",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "outstation_addr": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "DNP3 outstation simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "DNP3 DISABLE UNSOLICITED (fc 0x15)",
+   "reporting silenced",
+   "stale SCADA points"
+  ],
+  "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+  "detection_notes": "Disabling unsolicited reporting blinds the control center before the attack.",
+  "live_protocol": "dnp3/tcp",
+  "execution": {
+   "adapter": "dnp3-sim",
+   "process_model": "substation",
+   "breakers": 2,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "disable_unsolicited",
+     "note": "disable unsolicited reporting (block reporting)"
+    }
+   ]
+  },
+  "signed": true
  }
 ]

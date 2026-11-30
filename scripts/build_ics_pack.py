@@ -227,6 +227,27 @@ _M = [
      ["bulk historian export", "recipe/logic egress", "OT->IT->out transfer"],
      "Theft of operational information (recipes, logic, process data) is a quieter OT impact.",
      "exfiltrating proprietary operational information (recipes, logic, process data)"),
+    # --- DNP3 substation modules (live protocol, Phase 1) ---
+    ("DNP-POLL", "DNP3 integrity poll of substation points", ["T0801", "T0861"], "Collection",
+     ["DNP3 READ (class 0) from a non-master host", "point/tag enumeration", "analog/binary object reads"],
+     "A DNP3 class-0 poll from anything but the master maps the substation's points.",
+     "polling DNP3 class-0 data to enumerate substation points"),
+    ("DNP-OPERATE", "DNP3 SELECT/OPERATE a breaker (CROB)", ["T0855", "T0831"], "Impair Process Control",
+     ["DNP3 SELECT then OPERATE", "CROB (g12v1) control", "breaker state change"],
+     "SELECT-then-OPERATE of a CROB from a non-master host is the grid sabotage primitive.",
+     "issuing a DNP3 SELECT then OPERATE on a breaker control relay output block"),
+    ("DNP-OUTAGE", "DNP3 open feeders to cause an outage", ["T0826", "T0814"], "Impact",
+     ["multiple breaker trips", "bus voltage collapse", "loss of availability"],
+     "Multiple breaker OPERATEs dropping the bus is the CRASHOVERRIDE outage.",
+     "opening multiple feeder breakers over DNP3 to de-energize the bus"),
+    ("DNP-RESTART", "DNP3 cold restart of the outstation", ["T0816"], "Inhibit Response Function",
+     ["DNP3 COLD RESTART (fc 0x0D)", "outstation reboot", "comms/control outage"],
+     "A DNP3 cold restart reboots the outstation, dropping control and view.",
+     "sending a DNP3 cold restart to reboot the substation outstation"),
+    ("DNP-BLOCK", "DNP3 disable unsolicited reporting", ["T0804"], "Inhibit Response Function",
+     ["DNP3 DISABLE UNSOLICITED (fc 0x15)", "reporting silenced", "stale SCADA points"],
+     "Disabling unsolicited reporting blinds the control center before the attack.",
+     "disabling DNP3 unsolicited reporting to blind the control center"),
 ]
 
 
@@ -292,9 +313,61 @@ MODBUS_SPECS = {
 }
 
 
+# Phase 1 (substation): DNP3-native modules run a real DNP3/TCP exchange against
+# a simulated outstation - the grid-sector counterpart of the Modbus modules.
+# Keyed by short module id. The defining primitive is SELECT/OPERATE of a CROB
+# to trip a breaker (the CRASHOVERRIDE outage).
+DNP3_SPECS = {
+    "DNP-POLL": {"source": "attacker", "breakers": 2,
+                 "ops": [{"fn": "read_class0", "note": "DNP3 class-0 integrity poll (enumerate points)"}]},
+    "DNP-OPERATE": {"source": "attacker", "breakers": 2,
+                    "ops": [{"fn": "read_class0", "note": "poll breaker state"},
+                            {"fn": "select", "index": 0, "control": "trip", "note": "SELECT (arm) breaker 1 trip"},
+                            {"fn": "operate", "index": 0, "control": "trip", "note": "OPERATE: trip breaker 1"}]},
+    "DNP-OUTAGE": {"source": "attacker", "breakers": 2,
+                   "ops": [{"fn": "operate", "index": 0, "control": "trip", "note": "trip breaker 1"},
+                           {"fn": "direct_operate", "index": 1, "control": "trip", "note": "DIRECT OPERATE: trip breaker 2"}]},
+    "DNP-RESTART": {"source": "attacker", "breakers": 2,
+                    "ops": [{"fn": "cold_restart", "note": "DNP3 COLD RESTART the outstation"}]},
+    "DNP-BLOCK": {"source": "attacker", "breakers": 2,
+                  "ops": [{"fn": "disable_unsolicited", "note": "disable unsolicited reporting (block reporting)"}]},
+}
+
+
+def _build_dnp3_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = DNP3_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"target_host": "host", "target_port": "port", "outstation_addr": "int"},
+        "preconditions": ["Range READY", "DNP3 outstation simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated outstation is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "dnp3/tcp",
+        "execution": {
+            "adapter": "dnp3-sim",
+            "process_model": "substation",
+            "breakers": spec["breakers"],
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
 def build_module(mid, name, techniques, tactic, telemetry, detection, narration):
     if mid in MODBUS_SPECS:
         return _build_modbus_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in DNP3_SPECS:
+        return _build_dnp3_module(mid, name, techniques, tactic, telemetry, detection)
     narration_sh = (
         f"echo '[ICS-SIM] SAFE SIMULATION - no real fieldbus, no real plant';"
         f" echo '[ICS-SIM] tactic: {tactic}';"
@@ -437,13 +510,14 @@ _S = [
        ["Impair Process Control", "Reconnaissance", "Exfiltration"], 0,
        "Changing the physical process via the control system is Impair Process Control.")]),
 
-    ("POWER-CRASHOVERRIDE", "CRASHOVERRIDE: substation protocol attack", "power", "advanced", "TOPO-ICS-POWER",
-     ["IA-002", "LM-001", "C2-001", "IRF-002", "IRF-003", "IMP-001"],
-     "Reach the substation, speak its protocol, and open breakers to cause an outage.",
+    ("POWER-CRASHOVERRIDE", "CRASHOVERRIDE: substation protocol attack (live DNP3)", "power", "advanced", "TOPO-ICS-POWER",
+     ["IA-002", "LM-001", "DNP-POLL", "DNP-BLOCK", "DNP-OPERATE", "DNP-OUTAGE"],
+     "Reach the substation, speak DNP3, and OPERATE breakers to cause an outage.",
      "Spot the cross-boundary access and blocked reporting before loss of availability.",
-     "Reconstruct the 2016 Ukraine grid attack pattern: remote access into the substation, native protocol "
-     "command messages, blocked reporting, and a forced outage. Learn how IEC-104/61850 misuse looks on the wire.",
-     ["Industroyer spoke grid protocols natively rather than exploiting a CVE.",
+     "Reconstruct the 2016 Ukraine grid attack pattern: remote access into the substation, then native "
+     "protocol control - here as REAL DNP3 frames (class-0 poll, disable reporting, SELECT/OPERATE a breaker "
+     "CROB, open feeders). Learn how DNP3 control misuse looks on the wire and in the capture.",
+     ["Industroyer spoke grid protocols (incl. DNP3/IEC-104/61850) natively rather than exploiting a CVE.",
       "Blocked reporting messages (T0804) cut operators off before the outage.",
       "Loss of availability (T0826) is the grid-level impact to correlate back to the chain."],
      [("What made CRASHOVERRIDE notable?",
@@ -628,6 +702,23 @@ _S = [
       ("What is the root-cause fix?",
        ["Remove controller exposure to the internet", "Add more alarms", "Rotate HMI wallpaper"], 0,
        "Exposure management - no controller should face the internet.")]),
+
+    ("POWER-DNP3-BREAKER", "DNP3 substation: trip the breakers (live protocol)", "power", "advanced", "TOPO-ICS-POWER",
+     ["DNP-POLL", "DNP-OPERATE", "DNP-RESTART", "DNP-OUTAGE"],
+     "Poll the outstation, then SELECT/OPERATE breaker CROBs over real DNP3 to black out the feeders.",
+     "Detect DNP3 control (OPERATE/COLD RESTART) from a non-master host and the breaker trips.",
+     "A focused, hands-on DNP3 drill. Every step is a genuine DNP3/TCP frame against a simulated outstation: "
+     "an integrity poll, a SELECT-then-OPERATE of a breaker control relay output block (CROB), a cold restart, "
+     "and feeder trips that collapse the bus. The capture opens in Wireshark and dissects as DNP3.",
+     ["DNP3's SELECT-then-OPERATE of a CROB (g12v1) is how a breaker is commanded - and sabotaged (T0855).",
+      "Control provenance is everything: an OPERATE or COLD RESTART from a non-master host is the red flag.",
+      "Tripping feeders de-energizes the bus - loss of availability (T0826), the CRASHOVERRIDE outcome."],
+     [("What DNP3 sequence commands a breaker?",
+       ["SELECT then OPERATE a control relay output block (CROB)", "A single READ", "A cold restart"], 0,
+       "SELECT arms the control, OPERATE actuates it - the CROB operate is the breaker command."),
+      ("What is the clearest DNP3 red flag?",
+       ["An OPERATE/COLD RESTART from a host that is not the master", "A class-0 poll", "A link-status request"], 0,
+       "Control provenance - actuation from a non-master source - is the OT tell.")]),
 
     ("MFG-SUPPLY-PIVOT", "Engineering workstation to controller program download", "manufacturing", "intermediate", "TOPO-ICS-MFG",
      ["IA-001", "EXE-001", "PE-001", "LM-002", "IPC-004"],

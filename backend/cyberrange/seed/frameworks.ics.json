@@ -1,6 +1,23 @@
 {
  "_note": "ATT&CK for ICS (T0xxx) crosswalk overlay, merged into frameworks().techniques.",
  "techniques": {
+  "T0801": {
+   "tactic": "Collection",
+   "matrix": "ics",
+   "nist_csf": [
+    "DE.CM",
+    "DE.AE"
+   ],
+   "nice": [
+    "Control Systems Security Analyst"
+   ],
+   "cis": [
+    "CIS 13 Network Monitoring & Defense"
+   ],
+   "cae": [
+    "Industrial Control Systems Security"
+   ]
+  },
   "T0803": {
    "tactic": "Inhibit Response Function",
    "matrix": "ics",

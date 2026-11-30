@@ -30,6 +30,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from .otsim import dnp3 as _dnp3
 from .otsim import modbus as _modbus
 from .otsim import pcap as _pcap
 
@@ -394,13 +395,130 @@ class ModbusSimAdapter:
         )
 
 
+class Dnp3SimAdapter:
+    """Run an OT module as a REAL DNP3/TCP exchange against a simulated
+    substation outstation. The grid-sector counterpart of ModbusSimAdapter and
+    Phase 1's substation half: the module's ops become genuine DNP3 frames
+    (READ, SELECT/OPERATE a CROB, DIRECT OPERATE, COLD RESTART, DISABLE
+    UNSOLICITED), tripping breakers opens the line and drops the bus voltage to
+    zero (loss of availability - the CRASHOVERRIDE outcome), and the whole
+    exchange is captured to a Wireshark-openable pcap on DNP3's port 20000.
+
+        {"adapter": "dnp3-sim", "process_model": "substation", "breakers": 2,
+         "source": "attacker",
+         "ops": [{"fn": "read_class0"},
+                 {"fn": "select", "index": 0, "control": "trip"},
+                 {"fn": "operate", "index": 0, "control": "trip"},
+                 {"fn": "cold_restart"}]}
+    """
+
+    real = True
+    _CONTROL_FNS = {"operate", "direct_operate", "cold_restart", "disable_unsolicited"}
+    _CODES = {"trip": _dnp3.CROB_TRIP, "close": _dnp3.CROB_CLOSE}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("master", "control-center", "scada", "operator")
+        model = _dnp3.SubstationModel(breakers=int(spec.get("breakers", 2)))
+        out = _dnp3.Dnp3Outstation(model)
+        host, port = out.start()
+        baseline = model.snapshot()
+        records: list[dict] = []
+        frames: list[tuple[str, bytes]] = []
+        did_control = False
+        try:
+            master = _dnp3.Dnp3Master(host, port)
+            with master:
+                for op in ops:
+                    fn = op.get("fn")
+                    note = op.get("note", "")
+                    try:
+                        if fn == "read_class0":
+                            res, rq, rs = master.read_class0()
+                        elif fn in ("select", "operate", "direct_operate"):
+                            code = self._CODES.get((op.get("control") or "trip").lower(), _dnp3.CROB_TRIP)
+                            idx = int(op.get("index", 0))
+                            res, rq, rs = getattr(master, fn)(idx, code)
+                        elif fn == "cold_restart":
+                            res, rq, rs = master.cold_restart()
+                        elif fn == "disable_unsolicited":
+                            res, rq, rs = master.disable_unsolicited()
+                        else:
+                            raise ExecutionError(f"unknown dnp3 op: {fn}")
+                    except _dnp3.Dnp3Error as exc:
+                        raise ExecutionError(f"dnp3 op {fn} failed: {exc}")
+                    if fn in self._CONTROL_FNS:
+                        did_control = True
+                    frames.append(("c2s", rq))
+                    frames.append(("s2c", rs))
+                    records.append({
+                        "kind": "ot-protocol", "technique_id": None,
+                        "payload": {"real": True, "protocol": "dnp3/tcp", "function": fn,
+                                    "control": op.get("control"), "index": op.get("index"),
+                                    "iin": res.get("iin"), "request_hex": rq.hex(),
+                                    "response_hex": rs.hex(), "note": note},
+                    })
+        finally:
+            out.stop()
+        final = model.snapshot()
+
+        for tech in module.get("technique_ids", []):
+            records.append({
+                "kind": "ttp-exec", "technique_id": tech,
+                "payload": {"real": True, "adapter": "dnp3-sim", "protocol": "dnp3/tcp",
+                            "module": module["id"], "source": source,
+                            "ops": len(ops), "frames": len(frames)},
+            })
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final
+                  if baseline.get(k) != final.get(k)}
+        records.append({
+            "kind": "ot-process-state", "technique_id": None,
+            "payload": {"real": True, "baseline": baseline, "final": final,
+                        "changed": deltas, "alarm": bool(final.get("loss_of_availability"))},
+        })
+        if did_control and not authorized:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0855",
+                "payload": {"real": True, "severity": "high",
+                            "signal": "unauthorized DNP3 control (CROB operate / restart) from a non-master source",
+                            "source": source, "writes": model.writes_summary()},
+            })
+        elif not authorized and ops:
+            records.append({
+                "kind": "detection-signal", "technique_id": "T0801",
+                "payload": {"real": True, "severity": "medium",
+                            "signal": "DNP3 polling of substation points from a non-master source",
+                            "source": source},
+            })
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_dnp3.DNP3_PORT)
+            records.append({
+                "kind": "ot-capture", "technique_id": None,
+                "payload": {"real": True, "format": "pcap", "protocol": "dnp3/tcp",
+                            "frames": len(frames), "filename": f"{module['id']}.pcap",
+                            "pcap_b64": base64.b64encode(cap).decode()},
+            })
+
+        outcome = "line de-energized (outage)" if final.get("loss_of_availability") else "energized"
+        return ExecutionResult(
+            real=True, records=records,
+            summary={"real": True, "adapter": "dnp3-sim", "protocol": "dnp3/tcp",
+                     "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                     "process_outcome": outcome, "changed": deltas},
+        )
+
+
 def select_adapter(module: dict, *, docker_ok: bool | None = None):
     """Pick the real Docker adapter when the module opts in and Docker is up;
-    the real Modbus/TCP simulator for OT modules (no Docker needed); otherwise
+    the real Modbus/DNP3 simulators for OT modules (no Docker needed); otherwise
     fall back to simulation."""
     spec = module.get("execution") or {}
     if spec.get("adapter") == "modbus-sim":
         return ModbusSimAdapter()
+    if spec.get("adapter") == "dnp3-sim":
+        return Dnp3SimAdapter()
     if spec.get("adapter") == "docker":
         if docker_ok is None:
             docker_ok = docker_available()
