@@ -222,7 +222,8 @@ def build_router(svc: CyberRangeService) -> Router:
     # ---- auth & users (FR-12) ----
     def login(ctx):
         b = ctx["body"]
-        return svc.login(b.get("username", ""), b.get("password", ""))
+        return svc.login(b.get("username", ""), b.get("password", ""),
+                         b.get("mfa_code", ""))
     r.add("POST", "/api/login", login)
 
     def logout(ctx):
@@ -242,6 +243,52 @@ def build_router(svc: CyberRangeService) -> Router:
         return svc.change_password(ctx["user"], ctx["role"],
                                    b.get("old_password", ""), b.get("new_password", ""))
     r.add("POST", "/api/me/password", change_password)
+
+    # ---- MFA (TOTP + backup codes) ----
+    r.add("GET", "/api/me/mfa", lambda ctx: svc.mfa_status(ctx["user"]))
+    r.add("POST", "/api/me/mfa/setup", lambda ctx: svc.mfa_setup(ctx["user"]))
+    r.add("POST", "/api/me/mfa/enable",
+          lambda ctx: svc.mfa_enable(ctx["user"], ctx["body"].get("code", "")))
+    r.add("POST", "/api/me/mfa/disable",
+          lambda ctx: svc.mfa_disable(ctx["user"], ctx["body"].get("code", "")))
+
+    # ---- notifications & participant communication (QR 14.6 / 13) ----
+    r.add("GET", "/api/notifications",
+          lambda ctx: svc.notifications.feed(
+              ctx["user"], ctx["role"],
+              exercise_id=_first(ctx["query"], "exercise") or ""))
+    r.add("GET", "/api/notifications/unread",
+          lambda ctx: {"unread": svc.notifications.unread_count(ctx["user"], ctx["role"])})
+
+    def post_notification(ctx):
+        b = ctx["body"]
+        return svc.notifications.post(
+            ctx["user"], ctx["role"], scope=b.get("scope", "broadcast"),
+            kind=b.get("kind", "announcement"), body=b.get("body", ""),
+            title=b.get("title", ""), audience=b.get("audience", ""))
+    r.add("POST", "/api/notifications", post_notification)
+
+    r.add("POST", "/api/notifications/read",
+          lambda ctx: svc.notifications.mark_read(ctx["user"], ctx["body"].get("id")))
+    r.add("POST", "/api/notifications/read-all",
+          lambda ctx: svc.notifications.mark_all_read(ctx["user"], ctx["role"]))
+
+    def message_instructors(ctx):
+        b = ctx["body"]
+        return svc.notifications.send_to_instructors(
+            ctx["user"], ctx["role"], b.get("body", ""), b.get("title", ""))
+    r.add("POST", "/api/messages", message_instructors)
+
+    # ---- adversary (APT) profiles & randomized TTP (QR 2.2) ----
+    r.add("GET", "/api/apt-profiles", lambda ctx: svc.apt_profiles())
+    r.add("POST", "/api/apt/campaign",
+          lambda ctx: svc.apt_campaign_plan(ctx["role"], ctx["body"].get("profile_id", "")))
+
+    def apt_randomize(ctx):
+        b = ctx["body"]
+        return svc.apt_randomize(ctx["role"], int(b.get("count", 3) or 3),
+                                 tactic=b.get("tactic", ""), matrix=b.get("matrix", ""))
+    r.add("POST", "/api/apt/randomize", apt_randomize)
 
     # ---- OIDC single sign-on (optional) ----
     r.add("GET", "/api/auth/oidc/login",

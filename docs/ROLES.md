@@ -50,6 +50,18 @@ Full control plane.
 4. Coordinates detection improvement measured as baseline → replay (never
    win/lose).
 
+### `yellow` - Builder (developers / sysadmins)
+1. Stand up and **harden** the environment the other teams exercise in.
+2. Create ranges, drive the lifecycle, and **author or adjust scenarios**.
+3. Submit build evidence and read reports.
+4. **Cannot** launch attacker modules - yellow builds, it does not attack.
+
+### `green` - Detection / automation engineer
+1. Participate in the shared exercise and **replay** techniques.
+2. Build and tune detections (the automation counterpart to purple).
+3. View scoring detail and reports.
+4. Bridges blue and yellow: turns findings into durable detections.
+
 ### `solo` - Guided single learner (8 permissions)
 1. Runs both attacker and defender phases in one timeline.
 2. Participate, execute modules, and submit evidence.
@@ -76,6 +88,21 @@ Only `admin` (permission `admin:manage_users`) can provision users. The
    exactly the permissions of their role.
 6. Disable an account at any time with **Disable** - this also revokes any
    live session for that user.
+
+## Multi-factor authentication (MFA)
+
+Any user can turn on TOTP MFA from **Security** in the top bar: scan the QR with
+an authenticator app (or enter the key manually), confirm a 6-digit code, and
+save the one-time backup codes. Afterwards login asks for the code as a second
+factor. It is standards-based TOTP (RFC 6238) and works offline/air-gapped.
+Disabling requires a current code.
+
+## Notifications & participant communication
+
+Instructors and admins (`notify:send`) can post **announcements, alerts,
+scenario updates and direct messages** - to everyone, to a role, to one user, or
+to an exercise - from the bell in the top bar. Any participant can **message the
+instructor team** back from the same place. Unread items show a badge.
 
 ### Provisioning via API
 

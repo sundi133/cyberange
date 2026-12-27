@@ -264,7 +264,8 @@ Class gradebooks export to CSV separately.
 
 ## 7. Roles and access control
 
-Seven roles, each mapped to an explicit permission set enforced server-side on every API call.
+Nine roles (red, blue, purple, yellow, green, instructor, admin, solo, security_leader), each
+mapped to an explicit permission set enforced server-side on every API call.
 The live matrix is served by the API and rendered in the product.
 
 | Role | Permissions | Summary |
@@ -286,8 +287,12 @@ The live matrix is served by the API and rendered in the product.
 - Disabling a user **immediately revokes all live sessions** for that user.
 - Unauthenticated API calls are rejected with 401. The header-identity developer shortcut is
   **off by default**, so a public deployment is not open by accident.
-- **[Roadmap]** SSO/OIDC replaces local login. The RBAC layer downstream is unchanged, so this
-  is an identity swap, not a permissions redesign.
+- **Multi-factor authentication (shipping)** - optional TOTP (RFC 6238) second factor with
+  one-time backup codes, self-service from the dashboard. Standards-based and offline-capable
+  (any authenticator app); login enforces the second factor once enabled.
+- **SSO (shipping)** - SAML 2.0 and OIDC single sign-on both ship; local login remains for
+  air-gapped installs. The RBAC layer downstream is unchanged, so SSO is an identity swap, not
+  a permissions redesign.
 
 ---
 

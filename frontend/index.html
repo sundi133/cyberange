@@ -83,6 +83,11 @@
             <span id="who-name" class="who-name">-</span>
             <span id="who-role" class="tag role">-</span>
           </div>
+          <button class="icon-btn bell" id="btn-notif" title="Notifications" aria-label="Notifications" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+            <span class="notif-badge" id="notif-badge" hidden>0</span>
+          </button>
+          <button class="ghost" id="btn-security">Security</button>
           <button class="ghost" id="btn-passwd">Change password</button>
           <button class="ghost" id="btn-logout">Log out</button>
         </div>
@@ -104,6 +109,10 @@
       </label>
       <label class="lbl">Password
         <input id="li-pass" type="password" autocomplete="current-password" placeholder="••••••••" />
+      </label>
+      <label class="lbl" id="li-mfa-wrap" hidden>Authentication code
+        <input id="li-mfa" inputmode="numeric" autocomplete="one-time-code"
+               placeholder="6-digit code or backup code" />
       </label>
       <button class="act lg" type="submit">Sign in</button>
       <div class="sso-sep" id="sso-sep" hidden><span>or</span></div>

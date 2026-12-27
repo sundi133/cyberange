@@ -217,10 +217,18 @@ time — a range reset rolls it back. The pack and its phased gap plan are in
 
 ## Roles & auth
 
-The dashboard uses **login + session tokens** (see [docs/ROLES.md](docs/ROLES.md)).
-Roles: `admin`, `instructor`, `red`, `blue`, `purple`, `solo`, `security_leader`.
-In production the login is replaced by SSO/OIDC (spec §6); the RBAC layer is
-unchanged. API calls send `Authorization: Bearer <token>`.
+The dashboard uses **login + session tokens** (see [docs/ROLES.md](docs/ROLES.md)),
+with optional **TOTP multi-factor authentication** (RFC 6238 + one-time backup
+codes, self-service from the **Security** menu) and **SAML 2.0 / OIDC SSO**.
+Roles: `admin`, `instructor`, `red`, `blue`, `purple`, **`yellow`** (builders),
+**`green`** (detection/automation), `solo`, `security_leader`. API calls send
+`Authorization: Bearer <token>`.
+
+A built-in **notification & communication** channel (bell in the top bar) lets
+instructors broadcast announcements, alerts and scenario updates to everyone, a
+role, a user or an exercise, and lets participants message the instructor team.
+The attack console can launch a named **APT campaign** (e.g. APT29, Sandworm) or
+a **randomized set of ATT&CK TTPs** drawn from the signed module catalog.
 
 `X-CR-Role`/`X-CR-User` header identity is a dev/testing shortcut and is **off
 by default** - start the server with `CR_DEV_AUTH=1` to enable it. Without it,

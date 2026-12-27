@@ -29,8 +29,9 @@ _LOGIN_MAX_FAILS = int(os.environ.get("CR_LOGIN_MAX_FAILS", "5") or 5)
 _LOGIN_WINDOW_S = int(os.environ.get("CR_LOGIN_WINDOW_S", "300") or 300)
 _LOGIN_LOCKOUT_S = int(os.environ.get("CR_LOGIN_LOCKOUT_S", "900") or 900)
 
-from . import (auth, authoring, catalog, detection, execution, lifecycle,
-               oidc, provisioners, provisioning, rbac, saml, scoring, siem)
+from . import (apt, auth, authoring, catalog, detection, execution, lifecycle,
+               mfa, oidc, provisioners, provisioning, qrsvg, rbac,
+               saml, scoring, siem)
 from .otsim import vplc
 
 _VPLC_ENABLED = os.environ.get("CR_VPLC_ENABLED", "").lower() in ("1", "true", "yes", "on")
@@ -109,6 +110,8 @@ class CyberRangeService:
                                          docker_ok=self._docker_ok)
         from .credentials import Credentials
         self.credentials = Credentials(self.db, self._audit)
+        from .notifications import Notifications
+        self.notifications = Notifications(self.db, self._audit)
         self._seed_admin()
 
     def _tier_network(self, range_id: str) -> str:
@@ -223,7 +226,7 @@ class CyberRangeService:
                 rec["until"] = now + _LOGIN_LOCKOUT_S
                 rec["fails"] = []
 
-    def login(self, username: str, password: str) -> dict:
+    def login(self, username: str, password: str, mfa_code: str = "") -> dict:
         self._check_login_rate(username)
         row = self.db.query_one("SELECT * FROM users WHERE username=?", (username,))
         # Generic error - never reveal whether the username exists.
@@ -231,9 +234,118 @@ class CyberRangeService:
                 or not auth.verify_password(password, row["pw_salt"], row["pw_hash"]):
             self._record_login_fail(username)
             raise ServiceError("invalid credentials", 401)
+        # Second factor, only after the password is confirmed (so the prompt
+        # never leaks that an unknown/wrong account has MFA).
+        if row["mfa_enabled"]:
+            if not mfa_code:
+                # Distinct, non-fatal signal the SPA uses to reveal the code field.
+                raise ServiceError("mfa_required", 401)
+            if not self._verify_mfa(row, mfa_code):
+                self._record_login_fail(username)
+                raise ServiceError("invalid authentication code", 401)
         with self._login_lock:  # successful login clears the throttle
             self._login_fails.pop(username, None)
         return self._issue_session(username, row["role"], row["display_name"])
+
+    # ---- Multi-factor authentication (TOTP + backup codes) ----------------
+    def _verify_mfa(self, row, code: str) -> bool:
+        """True if `code` is a valid TOTP or an unused backup code. A backup
+        code is consumed (single use) on success."""
+        secret = row["mfa_secret"]
+        if secret and mfa.verify_totp(secret, code):
+            return True
+        hashed = json.loads(row["mfa_backup"] or "[]")
+        salt = row["mfa_backup_salt"] or ""
+        if hashed and salt:
+            idx = mfa.match_backup_code(code, hashed, salt)
+            if idx >= 0:
+                hashed.pop(idx)
+                self.db.execute("UPDATE users SET mfa_backup=? WHERE username=?",
+                                (json.dumps(hashed), row["username"]))
+                return True
+        return False
+
+    def mfa_status(self, username: str) -> dict:
+        row = self.db.query_one(
+            "SELECT mfa_secret, mfa_enabled, mfa_backup FROM users WHERE username=?",
+            (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        remaining = len(json.loads(row["mfa_backup"] or "[]"))
+        return {"enabled": bool(row["mfa_enabled"]),
+                "pending": bool(row["mfa_secret"] and not row["mfa_enabled"]),
+                "backup_codes_remaining": remaining}
+
+    def mfa_setup(self, username: str) -> dict:
+        """Create (or rotate, while still disabled) a TOTP secret and return the
+        enrolment material. Does not enable MFA until a code is confirmed."""
+        row = self.db.query_one(
+            "SELECT role, mfa_enabled FROM users WHERE username=?", (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        if row["mfa_enabled"]:
+            raise ServiceError("MFA is already enabled; disable it first to rotate", 409)
+        secret = mfa.new_secret()
+        self.db.execute("UPDATE users SET mfa_secret=? WHERE username=?",
+                        (secret, username))
+        uri = mfa.provisioning_uri(secret, username)
+        self._audit(username, row["role"], "mfa:setup", username, "")
+        return {"secret": secret, "otpauth_uri": uri, "qr_svg": qrsvg.qr_svg(uri)}
+
+    def mfa_enable(self, username: str, code: str) -> dict:
+        row = self.db.query_one(
+            "SELECT role, mfa_secret, mfa_enabled FROM users WHERE username=?",
+            (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        if row["mfa_enabled"]:
+            raise ServiceError("MFA is already enabled", 409)
+        if not row["mfa_secret"]:
+            raise ServiceError("start MFA setup first", 409)
+        if not mfa.verify_totp(row["mfa_secret"], code):
+            raise ServiceError("invalid authentication code", 400)
+        codes = mfa.generate_backup_codes()
+        hashed, salt = mfa.hash_backup_codes(codes)
+        self.db.execute(
+            "UPDATE users SET mfa_enabled=1, mfa_backup=?, mfa_backup_salt=? "
+            "WHERE username=?", (json.dumps(hashed), salt, username))
+        self._audit(username, row["role"], "mfa:enable", username, "")
+        # Backup codes are returned once, in the clear, and never again.
+        return {"enabled": True, "backup_codes": codes}
+
+    def mfa_disable(self, username: str, code: str) -> dict:
+        row = self.db.query_one("SELECT * FROM users WHERE username=?", (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        if not row["mfa_enabled"]:
+            return {"enabled": False}
+        if not self._verify_mfa(row, code):
+            raise ServiceError("invalid authentication code", 400)
+        self.db.execute(
+            "UPDATE users SET mfa_enabled=0, mfa_secret=NULL, mfa_backup=NULL, "
+            "mfa_backup_salt=NULL WHERE username=?", (username,))
+        self._audit(username, row["role"], "mfa:disable", username, "")
+        return {"enabled": False}
+
+    # ---- Adversary (APT) profiles & randomized TTP (QR 2.2) ---------------
+    def apt_profiles(self) -> list[dict]:
+        return apt.list_profiles()
+
+    def apt_campaign_plan(self, actor_role: str, profile_id: str,
+                          runnable_only: bool = True) -> dict:
+        rbac.require(actor_role, "module:execute")
+        try:
+            return apt.campaign_plan(profile_id, runnable_only=runnable_only)
+        except ValueError as exc:
+            raise ServiceError(str(exc), 404)
+
+    def apt_randomize(self, actor_role: str, count: int = 3, *,
+                      tactic: str = "", matrix: str = "") -> dict:
+        rbac.require(actor_role, "module:execute")
+        try:
+            return {"modules": apt.randomized_ttp(count, tactic=tactic, matrix=matrix)}
+        except ValueError as exc:
+            raise ServiceError(str(exc), 400)
 
     def _issue_session(self, username: str, role: str, display_name: str,
                        *, event: str = "auth:login") -> dict:
