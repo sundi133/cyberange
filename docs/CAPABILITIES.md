@@ -218,6 +218,38 @@ This requires a Docker host with roughly 4 GB of RAM for the indexer. The teleme
 normalized, so substituting Elastic, Sentinel, Splunk, or a customer's existing SOC stack is an
 adapter exercise rather than a redesign.
 
+### 5.5 SOAR, NDR, and the IOC store (shipping)
+
+Beyond SIEM, the SOC stack covers automated response and network analysis, all computed live from
+the exercise timeline and surfaced in a **SOC stack** panel for defensive roles:
+
+- **SOAR** (`soar.py`) — a playbook engine that auto-fires response actions (isolate host, restore
+  setpoint, block IOC, notify) off detections and ground-truth detection-signals, dedups per
+  trigger, and scores **MTTR** (detection latency + orchestration time). Playbooks cover OT
+  unauthorized-write, OT outage, OT recon, ransomware, C2, and phishing.
+- **NDR** (`ndr.py`) — a Zeek/Suricata-style analyzer that builds flows, captures, and anomalies
+  from the OT pcaps the protocol engines produce (unauthorized control from a non-HMI source, etc.).
+- **IOC store** (`ioc.py`) — a first-class indicator database (seeded + user-added, gated by the
+  `soar:respond` permission) that the IOC-hunt and detections read from, matched against the
+  timeline.
+
+### 5.6 Battlefield / digital-twin operational picture (shipping)
+
+Every running exercise has a live **2.5D battlefield** (`battlefield.py`,
+`GET /api/exercises/{id}/battlefield`): an SVG digital-twin of the range topology laid out by
+Purdue (and mission) zone that overlays, in real time off the existing feeds, **attack propagation**
+down the kill chain, **SOC detections**, **SOAR containment**, and **system impact** (controllers
+going degraded/offline, the OT process state). No build step, no new dependency — a genuine
+operational map driven by real run data.
+
+### 5.7 DFIR & malware-analysis labs (shipping)
+
+16 self-contained, deterministically gradeable labs (`dfir.py`) fold into the standing Practice
+Arena competition and are browsable (flags withheld) under **DFIR Labs**: static malware triage
+(strings/C2 decode, SHA-256 hashing, PE header), dynamic behavioural attribution, reverse
+engineering (ROT13/XOR crack-mes), and disk/memory/network/database/deepfake forensics. Every
+artefact is synthetic and benign — nothing executes live malware.
+
 ---
 
 ## 6. Scoring and reporting
@@ -264,7 +296,8 @@ Class gradebooks export to CSV separately.
 
 ## 7. Roles and access control
 
-Seven roles, each mapped to an explicit permission set enforced server-side on every API call.
+Nine roles (red, blue, purple, yellow, green, instructor, admin, solo, security_leader), each
+mapped to an explicit permission set enforced server-side on every API call.
 The live matrix is served by the API and rendered in the product.
 
 | Role | Permissions | Summary |
@@ -286,8 +319,12 @@ The live matrix is served by the API and rendered in the product.
 - Disabling a user **immediately revokes all live sessions** for that user.
 - Unauthenticated API calls are rejected with 401. The header-identity developer shortcut is
   **off by default**, so a public deployment is not open by accident.
-- **[Roadmap]** SSO/OIDC replaces local login. The RBAC layer downstream is unchanged, so this
-  is an identity swap, not a permissions redesign.
+- **Multi-factor authentication (shipping)** - optional TOTP (RFC 6238) second factor with
+  one-time backup codes, self-service from the dashboard. Standards-based and offline-capable
+  (any authenticator app); login enforces the second factor once enabled.
+- **SSO (shipping)** - SAML 2.0 and OIDC single sign-on both ship; local login remains for
+  air-gapped installs. The RBAC layer downstream is unchanged, so SSO is an identity swap, not
+  a permissions redesign.
 
 ---
 
@@ -420,6 +457,8 @@ LMS, ticketing, and reporting pipelines rather than requiring operators to live 
 | Reporting | `GET /api/exercises/{id}/report[.json|.csv|.html|.docx]` |
 | Purple | `POST /api/purple/compare` |
 | Learning | `GET|POST /api/cohorts`, `/api/cohorts/{id}/roster`, `/api/cohorts/{id}/assignments`, `/api/cohorts/{id}/gradebook[.csv]`, `/api/learn/lesson/{id}`, `/api/learn/start`, `/api/learn/step`, `/api/learn/quiz` |
+| SOC stack | `GET /api/soar/playbooks`, `GET|POST /api/exercises/{id}/soar[/run]`, `GET /api/exercises/{id}/ndr`, `GET /api/exercises/{id}/ioc-hunt`, `GET|POST /api/iocs` |
+| Battlefield & labs | `GET /api/exercises/{id}/battlefield`, `GET /api/dfir-labs` |
 | SIEM and admin | `POST /api/siem/alert`, `GET /api/audit` |
 
 Errors are structured with meaningful status codes: 400 bad request, 401 unauthenticated,

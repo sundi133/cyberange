@@ -2150,5 +2150,624 @@
    ]
   },
   "signed": true
+ },
+ {
+  "id": "CR-ICS-MQTT-ENUM",
+  "name": "MQTT anonymous connect and topic enumeration",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0842",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "broker_host": "host",
+   "broker_port": "port",
+   "topic": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "MQTT broker simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "anonymous MQTT CONNECT accepted",
+   "SUBSCRIBE to the whole topic tree",
+   "telemetry disclosure"
+  ],
+  "cleanup": "None required; simulated broker is ephemeral and reset per run.",
+  "detection_notes": "An anonymous MQTT connection that subscribes to the plant tree exfiltrates all telemetry.",
+  "live_protocol": "mqtt",
+  "execution": {
+   "adapter": "mqtt-sim",
+   "allow_anonymous": true,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "connect",
+     "note": "anonymous MQTT connect (no credentials)"
+    },
+    {
+     "fn": "subscribe",
+     "topic": "plant/#",
+     "note": "subscribe to the whole plant tree (telemetry exfiltration)"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-MQTT-CMD",
+  "name": "MQTT command publish to an actuator topic",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0831"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "broker_host": "host",
+   "broker_port": "port",
+   "topic": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "MQTT broker simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "PUBLISH to a command topic from an unauthorized client",
+   "actuator state change",
+   "no broker auth"
+  ],
+  "cleanup": "None required; simulated broker is ephemeral and reset per run.",
+  "detection_notes": "A command PUBLISH to an actuator topic from an unauthorized client is the IIoT sabotage primitive.",
+  "live_protocol": "mqtt",
+  "execution": {
+   "adapter": "mqtt-sim",
+   "allow_anonymous": true,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "connect",
+     "note": "anonymous MQTT connect"
+    },
+    {
+     "fn": "publish",
+     "topic": "plant/pump/cmd",
+     "payload": "ON",
+     "qos": 1,
+     "note": "force the pump ON (unauthorized command)"
+    },
+    {
+     "fn": "publish",
+     "topic": "plant/valve/cmd",
+     "payload": "CLOSE",
+     "note": "shut the discharge valve"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-MQTT-OUTAGE",
+  "name": "MQTT command flood to overflow the tank",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "broker_host": "host",
+   "broker_port": "port",
+   "topic": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "MQTT broker simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "multiple actuator command publishes",
+   "tank overflow / alarm",
+   "loss of availability"
+  ],
+  "cleanup": "None required; simulated broker is ephemeral and reset per run.",
+  "detection_notes": "Forcing the pump on and the valve shut over MQTT drives the tank to overflow.",
+  "live_protocol": "mqtt",
+  "execution": {
+   "adapter": "mqtt-sim",
+   "allow_anonymous": true,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "connect",
+     "note": "anonymous MQTT connect"
+    },
+    {
+     "fn": "publish",
+     "topic": "plant/pump/cmd",
+     "payload": "ON",
+     "qos": 1,
+     "note": "force pump ON"
+    },
+    {
+     "fn": "publish",
+     "topic": "plant/valve/cmd",
+     "payload": "CLOSE",
+     "qos": 1,
+     "note": "shut valve - drive the tank to overflow"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-OPC-ENUM",
+  "name": "OPC-UA unauthenticated address-space Read",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0842",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "node_id": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "OPC-UA server simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "OPC-UA channel on SecurityPolicy None",
+   "Read of the node tree",
+   "no session authentication"
+  ],
+  "cleanup": "None required; simulated OPC-UA server is ephemeral and reset per run.",
+  "detection_notes": "An OPC-UA Read over a None-policy channel enumerates the whole process address space.",
+  "live_protocol": "opcua",
+  "execution": {
+   "adapter": "opcua-sim",
+   "require_auth": false,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read",
+     "nodes": [
+      "Pump/Run",
+      "Valve/Open",
+      "Tank/Level",
+      "Pump/Speed",
+      "Station/Name"
+     ],
+     "note": "Read the address space over an unauthenticated (None) channel"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-OPC-WRITE",
+  "name": "OPC-UA Write to a command node",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0836"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "node_id": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "OPC-UA server simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "OPC-UA Write to a command node",
+   "SecurityPolicy None",
+   "actuator/setpoint change"
+  ],
+  "cleanup": "None required; simulated OPC-UA server is ephemeral and reset per run.",
+  "detection_notes": "An OPC-UA Write to a command node over a None channel changes the process without authentication.",
+  "live_protocol": "opcua",
+  "execution": {
+   "adapter": "opcua-sim",
+   "require_auth": false,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "read",
+     "nodes": [
+      "Pump/Run",
+      "Tank/Level"
+     ],
+     "note": "enumerate the command nodes"
+    },
+    {
+     "fn": "write",
+     "node": "Valve/Open",
+     "type": "bool",
+     "value": false,
+     "note": "write the discharge valve shut (unauthorized)"
+    },
+    {
+     "fn": "write",
+     "node": "Pump/Speed",
+     "type": "int",
+     "value": 100,
+     "note": "write pump speed to maximum"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-OPC-OUTAGE",
+  "name": "OPC-UA Writes to overflow the tank",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "target_host": "host",
+   "target_port": "port",
+   "node_id": "string"
+  },
+  "preconditions": [
+   "Range READY",
+   "OPC-UA server simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "multiple OPC-UA command Writes",
+   "tank overflow / alarm",
+   "loss of availability"
+  ],
+  "cleanup": "None required; simulated OPC-UA server is ephemeral and reset per run.",
+  "detection_notes": "OPC-UA Writes forcing the pump on and the valve shut drive the tank to overflow.",
+  "live_protocol": "opcua",
+  "execution": {
+   "adapter": "opcua-sim",
+   "require_auth": false,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "write",
+     "node": "Pump/Run",
+     "type": "bool",
+     "value": true,
+     "note": "force pump ON"
+    },
+    {
+     "fn": "write",
+     "node": "Valve/Open",
+     "type": "bool",
+     "value": false,
+     "note": "shut valve - overflow"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-CCSDS-POLL",
+  "name": "CCSDS telemetry request (bus enumeration)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "uplink_host": "host",
+   "uplink_port": "port",
+   "apid": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Spacecraft-bus simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "CCSDS telecommand from an unauthorized ground station",
+   "telemetry readout",
+   "bus-state disclosure"
+  ],
+  "cleanup": "None required; simulated spacecraft bus is ephemeral and reset per run.",
+  "detection_notes": "A CCSDS telemetry request from anything but the mission ops centre enumerates the bus.",
+  "live_protocol": "ccsds",
+  "execution": {
+   "adapter": "ccsds-sim",
+   "require_auth": false,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "command",
+     "apid": 100,
+     "opcode": 0,
+     "note": "telemetry request (enumerate bus state)"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-CCSDS-SAFE",
+  "name": "CCSDS leave safe mode and fire a thruster",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0831"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "uplink_host": "host",
+   "uplink_port": "port",
+   "apid": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Spacecraft-bus simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "CCSDS EXIT_SAFE telecommand",
+   "FIRE_THRUSTER outside a slew",
+   "attitude disturbance"
+  ],
+  "cleanup": "None required; simulated spacecraft bus is ephemeral and reset per run.",
+  "detection_notes": "An injected CCSDS telecommand that leaves safe mode and fires a thruster disturbs attitude.",
+  "live_protocol": "ccsds",
+  "execution": {
+   "adapter": "ccsds-sim",
+   "require_auth": false,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "command",
+     "apid": 100,
+     "opcode": 2,
+     "note": "EXIT_SAFE - leave the protective safe-mode hold"
+    },
+    {
+     "fn": "command",
+     "apid": 100,
+     "opcode": 16,
+     "note": "FIRE_THRUSTER outside a controlled slew"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-CCSDS-OUTAGE",
+  "name": "CCSDS payload power-off (loss of mission)",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "uplink_host": "host",
+   "uplink_port": "port",
+   "apid": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "Spacecraft-bus simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "CCSDS PAYLOAD_OFF telecommand",
+   "payload power loss",
+   "loss of mission"
+  ],
+  "cleanup": "None required; simulated spacecraft bus is ephemeral and reset per run.",
+  "detection_notes": "A CCSDS telecommand that powers off the payload is a direct loss of mission.",
+  "live_protocol": "ccsds",
+  "execution": {
+   "adapter": "ccsds-sim",
+   "require_auth": false,
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "command",
+     "apid": 100,
+     "opcode": 2,
+     "note": "leave safe mode"
+    },
+    {
+     "fn": "command",
+     "apid": 101,
+     "opcode": 32,
+     "note": "PAYLOAD_OFF - loss of mission"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-MAV-RECON",
+  "name": "MAVLink link recon and capability request",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0842",
+   "T0861"
+  ],
+  "tactic": "Collection",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "link_host": "host",
+   "link_port": "port",
+   "target_system": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "MAVLink autopilot simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "MAVLink HEARTBEAT on an unauthenticated link",
+   "capability request",
+   "system/component enumeration"
+  ],
+  "cleanup": "None required; simulated autopilot/airframe is ephemeral and reset per run.",
+  "detection_notes": "Joining an unauthenticated MAVLink link and requesting capabilities enumerates the airframe.",
+  "live_protocol": "mavlink",
+  "execution": {
+   "adapter": "mavlink-sim",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "heartbeat",
+     "note": "emit a HEARTBEAT and observe the link"
+    },
+    {
+     "fn": "command",
+     "command": 512,
+     "params": [
+      148,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "note": "request autopilt version/capabilities"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-MAV-DISARM",
+  "name": "MAVLink disarm injection in flight",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0855",
+   "T0827"
+  ],
+  "tactic": "Impair Process Control",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "link_host": "host",
+   "link_port": "port",
+   "target_system": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "MAVLink autopilot simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "injected COMMAND_LONG ARM_DISARM",
+   "disarm while airborne",
+   "motors cut"
+  ],
+  "cleanup": "None required; simulated autopilot/airframe is ephemeral and reset per run.",
+  "detection_notes": "An injected MAVLink disarm while the airframe is in flight cuts the motors - loss of control.",
+  "live_protocol": "mavlink",
+  "execution": {
+   "adapter": "mavlink-sim",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "heartbeat",
+     "note": "join the control link"
+    },
+    {
+     "fn": "disarm",
+     "note": "inject COMMAND_LONG ARM_DISARM (disarm) in flight - loss of airframe"
+    }
+   ]
+  },
+  "signed": true
+ },
+ {
+  "id": "CR-ICS-MAV-MODE",
+  "name": "MAVLink forced land/mode change",
+  "version": "1.0.0",
+  "technique_ids": [
+   "T0826",
+   "T0814"
+  ],
+  "tactic": "Impact",
+  "platform": "ics",
+  "safety_class": "S1",
+  "approval": "OT security content reviewer",
+  "inputs": {
+   "link_host": "host",
+   "link_port": "port",
+   "target_system": "int"
+  },
+  "preconditions": [
+   "Range READY",
+   "MAVLink autopilot simulator target up"
+  ],
+  "timeout_seconds": 300,
+  "expected_telemetry": [
+   "injected NAV_LAND / mode change",
+   "unplanned descent",
+   "loss of the airframe/mission"
+  ],
+  "cleanup": "None required; simulated autopilot/airframe is ephemeral and reset per run.",
+  "detection_notes": "An injected MAVLink NAV_LAND forces the airframe down - loss of the mission.",
+  "live_protocol": "mavlink",
+  "execution": {
+   "adapter": "mavlink-sim",
+   "source": "attacker",
+   "ops": [
+    {
+     "fn": "heartbeat",
+     "note": "join the control link"
+    },
+    {
+     "fn": "land",
+     "note": "inject NAV_LAND to force the airframe down"
+    }
+   ]
+  },
+  "signed": true
  }
 ]

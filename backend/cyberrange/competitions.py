@@ -434,7 +434,7 @@ class Competitions:
     def seed_practice_arena(self, actor: str = "system", role: str = "admin") -> dict:
         """Create (idempotently) a standing, always-open competition populated
         with the generated practice-lab library. Safe to call repeatedly."""
-        from . import labs
+        from . import dfir, labs
         existing = self.db.query_one(
             "SELECT id FROM competitions WHERE name=?", (self.PRACTICE_NAME,))
         created = not existing
@@ -452,7 +452,8 @@ class Competitions:
         # title is not already present, so re-running after importing/signing new
         # modules folds the new hands-on labs in without duplicating.
         secret = self._secret(self._get_row(cid))
-        generated = labs.generate_labs() + labs.generate_handson_labs(secret)
+        generated = (labs.generate_labs() + labs.generate_handson_labs(secret)
+                     + dfir.generate_dfir_labs())
         have_titles = {r["title"] for r in self.db.query(
             "SELECT title FROM competition_challenges WHERE competition_id=?", (cid,))}
         fresh = [g for g in generated if g["title"] not in have_titles]

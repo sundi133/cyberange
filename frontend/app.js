@@ -2,6 +2,9 @@
 
 const state = { view: "catalog", exercise: null, range: null, competition: null };
 let hmiTimer = null;  // poll handle for the OT process (HMI) readout
+let bfTimer = null;   // poll handle for the battlefield operational picture
+let socTimer = null;  // poll handle for the SOC stack (SOAR/NDR/IOC)
+let notifTimer = null;  // poll handle for the notification unread badge
 const session = { token: null, username: null, role: null, display: null, permissions: [] };
 
 const TOKEN_KEY = "cr_token";
@@ -469,8 +472,13 @@ async function startExercise(rid) {
 }
 
 // ---------------- Exercise view ----------------
+function _clearExerciseTimers() {
+  for (const t of [hmiTimer, bfTimer, socTimer]) if (t) clearInterval(t);
+  hmiTimer = bfTimer = socTimer = null;
+}
+
 async function viewExercise() {
-  if (hmiTimer) { clearInterval(hmiTimer); hmiTimer = null; }
+  _clearExerciseTimers();
   const m = $main();
   const exercises = await api("GET", "/exercises");
   if (!exercises.length) {
@@ -498,6 +506,14 @@ async function viewExercise() {
       <div class="row"><select id="mod-select" style="flex:1"></select>
         <button class="act" id="btn-run-mod">▶ Launch attack</button></div>
       <div id="attack-result" style="margin-top:10px"></div>
+      <div class="phelp" style="margin-top:14px"><strong>Adversary emulation.</strong> Run a named threat actor's campaign, or fire a random set of TTPs.</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <select id="apt-select" style="flex:1;min-width:180px"></select>
+        <button class="ghost" id="btn-apt-run">▶ Run campaign</button>
+        <input id="apt-rand-n" type="number" min="1" max="8" value="3" style="width:56px" title="How many random TTPs" />
+        <button class="ghost" id="btn-apt-rand">🎲 Randomize TTP</button>
+      </div>
+      <div id="apt-result" style="margin-top:10px"></div>
     </div>`);
   if (can("exercise:inject")) panels.push(`
     <div class="panel">
@@ -551,6 +567,15 @@ async function viewExercise() {
       <div id="score-panel"></div>
     </div>`);
 
+  // Defensive roles get the response/NDR/IOC stack (Phase 5) in their column.
+  const canSoc = can("soar:respond") || can("scoring:read");
+  if (canSoc) panels.push(`
+    <div class="panel">
+      <div class="phead">SOC stack <span class="tag tech">SOAR · NDR · IOC</span></div>
+      <div class="phelp">Automated response, network-detection &amp; response, and indicator hunting - computed live from this exercise's timeline.</div>
+      <div id="soc-stack"><div class="faint" style="font-size:12px">Loading…</div></div>
+    </div>`);
+
   const canEnd = can("range:lifecycle");
   m.innerHTML = `
     <div class="toolbar">
@@ -558,6 +583,7 @@ async function viewExercise() {
       <button class="ghost" id="btn-report">📄 Report</button>
       ${canEnd ? '<button class="ghost" id="btn-end">■ End exercise</button>' : ""}
     </div>
+    <div id="battlefield-wrap"></div>
     <div class="split">
       <div>
         <div class="panel" id="ex-meta"></div>
@@ -586,7 +612,9 @@ async function viewExercise() {
 
   const scenario = await loadExerciseMeta();
   await initHmi();
-  if (can("module:execute")) await loadModuleSelect(scenario);
+  await initBattlefield();
+  if (canSoc) await initSocStack();
+  if (can("module:execute")) { await loadModuleSelect(scenario); await initAptPanel(); }
   if (can("scoring:read")) await buildScorePanel();
   if (isBlue) { await initSocConsole(); } else { await loadTimeline(); }
 
@@ -621,6 +649,20 @@ const BRIEFS = {
     steps: ["Launch a technique from the attack console.",
             "Check which rules fired and which did not (coverage gaps).",
             "Tune, replay, and compare before/after in the report."],
+  },
+  yellow: {
+    title: "You are YELLOW (builder)",
+    goal: "Stand up and harden the environment the other teams exercise in.",
+    steps: ["Provision ranges and author or adjust scenarios.",
+            "Harden the build; record what you changed as evidence.",
+            "Hand a clean, documented environment to red and blue."],
+  },
+  green: {
+    title: "You are GREEN (detection / automation)",
+    goal: "Turn blue's findings into durable detections and automation.",
+    steps: ["Replay a technique from the attack console.",
+            "Build or tune a detection so it fires reliably.",
+            "Compare coverage before/after in the report with purple."],
   },
   instructor: {
     title: "You are the INSTRUCTOR",
@@ -996,6 +1038,191 @@ function renderHmi(box, p) {
     </div>`;
 }
 
+// ---------------- Battlefield / digital-twin operational picture ----------
+// A live 2.5D board of the range topology, laid out by Purdue (and mission)
+// zone, with the real exercise feeds overlaid: attack propagation down the
+// kill chain, defensive containment, and system impact. Polls the aggregated
+// snapshot and redraws. Renders nothing for an exercise with no topology.
+const BF_STATUS = {
+  adversary:  { fill: "#b91c1c", stroke: "#ef4444", text: "#fff", label: "adversary" },
+  contained:  { fill: "#334155", stroke: "#16a34a", text: "#e2e8f0", label: "contained" },
+  compromised:{ fill: "#dc2626", stroke: "#f87171", text: "#fff", label: "compromised" },
+  recon:      { fill: "#b45309", stroke: "#f59e0b", text: "#fff", label: "recon" },
+  degraded:   { fill: "#a16207", stroke: "#eab308", text: "#fff", label: "degraded" },
+  offline:    { fill: "#111827", stroke: "#ef4444", text: "#fca5a5", label: "offline" },
+  defending:  { fill: "#1d4ed8", stroke: "#60a5fa", text: "#fff", label: "defending" },
+  nominal:    { fill: "#1e293b", stroke: "#475569", text: "#cbd5e1", label: "nominal" },
+};
+const BF_ROLE_ICON = {
+  adversary: "☠", controller: "⚙", hmi: "🖥", ops: "🗄", sensor: "🛡", host: "▢",
+};
+
+async function initBattlefield() {
+  const wrap = document.getElementById("battlefield-wrap");
+  if (!wrap || !state.exercise) return;
+  async function tick() {
+    let bf;
+    try { bf = await api("GET", `/exercises/${state.exercise}/battlefield`); }
+    catch { return; }
+    if (!bf || !bf.nodes || !bf.nodes.length) {
+      wrap.innerHTML = "";
+      if (bfTimer) { clearInterval(bfTimer); bfTimer = null; }
+      return;
+    }
+    renderBattlefield(wrap, bf);
+  }
+  await tick();
+  if (!bfTimer) bfTimer = setInterval(tick, 3000);
+}
+
+function renderBattlefield(wrap, bf) {
+  const W = 960, PAD = 16, bandH = 92, labelW = 132;
+  const bands = bf.zones || [];
+  const H = Math.max(bandH, bands.length * bandH) + PAD * 2;
+  const zoneY = {};
+  bands.forEach((z, i) => { zoneY[z.zone] = PAD + i * bandH + bandH / 2; });
+
+  // Position nodes within their band.
+  const pos = {};
+  const byZone = {};
+  bf.nodes.forEach((n) => { (byZone[n.zone] = byZone[n.zone] || []).push(n); });
+  Object.entries(byZone).forEach(([zone, ns]) => {
+    const y = zoneY[zone] != null ? zoneY[zone] : H / 2;
+    const usable = W - labelW - PAD * 2;
+    ns.forEach((n, i) => {
+      const step = usable / (ns.length + 1);
+      pos[n.id] = { x: labelW + PAD + step * (i + 1), y };
+    });
+  });
+
+  const linkSvg = (bf.links || []).map((l) => {
+    const a = pos[l.source], b = pos[l.target];
+    if (!a || !b) return "";
+    const cls = `bf-link bf-${l.state}`;
+    return `<line class="${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" />`;
+  }).join("");
+
+  const nodeSvg = bf.nodes.map((n) => {
+    const p = pos[n.id]; if (!p) return "";
+    const s = BF_STATUS[n.status] || BF_STATUS.nominal;
+    const w = 118, h = 42, x = p.x - w / 2, y = p.y - h / 2;
+    const icon = BF_ROLE_ICON[n.role] || "▢";
+    const pulse = (n.status === "compromised" || n.status === "offline" || n.status === "adversary");
+    return `<g class="bf-node${pulse ? " bf-pulse" : ""}">
+      <rect x="${x + 4}" y="${y + 5}" width="${w}" height="${h}" rx="7" fill="#000" opacity="0.18" />
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${s.fill}" stroke="${s.stroke}" stroke-width="1.5" />
+      <text x="${x + 11}" y="${y + 26}" font-size="16" fill="${s.text}">${icon}</text>
+      <text x="${x + 30}" y="${y + 18}" font-size="12" font-weight="600" fill="${s.text}">${esc(n.name).slice(0, 13)}</text>
+      <text x="${x + 30}" y="${y + 33}" font-size="9.5" fill="${s.text}" opacity="0.85">${esc(s.label)}${n.detail ? " · " + esc(n.detail).slice(0, 16) : ""}</text>
+    </g>`;
+  }).join("");
+
+  const bandSvg = bands.map((z) => {
+    const y = zoneY[z.zone] - bandH / 2;
+    return `<g>
+      <rect x="${PAD}" y="${y + 6}" width="${W - PAD * 2}" height="${bandH - 12}" rx="8"
+            fill="var(--panel-2,#0f172a)" opacity="0.5" />
+      <text x="${PAD + 12}" y="${zoneY[z.zone] + 4}" font-size="11" font-weight="600"
+            fill="var(--faint,#94a3b8)">${esc(z.label)}</text>
+    </g>`;
+  }).join("");
+
+  const sm = bf.summary || {};
+  const badge = (txt, kind) => `<span class="tag ${kind}">${txt}</span>`;
+  const summary = [
+    sm.techniques && sm.techniques.length ? badge(`${sm.techniques.length} technique(s)`, "tech") : "",
+    sm.detections ? badge(`${sm.detections} detection(s)`, "s0") : "",
+    sm.contained ? badge("SOAR contained", "s0") : "",
+    sm.impact ? `<span class="tag" style="background:#dc2626;color:#fff">⚠ system impact</span>`
+      : sm.degraded ? `<span class="tag" style="background:#a16207;color:#fff">degraded</span>` : "",
+  ].filter(Boolean).join(" ");
+
+  wrap.innerHTML = `
+    <div class="panel bf-panel">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <div class="phead">🗺 Battlefield — digital twin
+          <span class="tag mode">${esc(bf.topology_name || "topology")}</span></div>
+        <div class="row" style="gap:6px">${summary}</div>
+      </div>
+      <div class="phelp">Live operational picture: the modelled estate by Purdue zone, with attack
+        propagation (red, animated), SOC detections, SOAR containment (green), and system impact overlaid.</div>
+      <div class="bf-board">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"
+             aria-label="Battlefield topology">
+          ${bandSvg}${linkSvg}${nodeSvg}
+        </svg>
+      </div>
+      <div class="legend bf-legend">
+        <span><i class="bf-sw" style="background:#dc2626"></i> compromised</span>
+        <span><i class="bf-sw" style="background:#a16207"></i> degraded</span>
+        <span><i class="bf-sw" style="background:#111827;border-color:#ef4444"></i> offline</span>
+        <span><i class="bf-sw" style="background:#1d4ed8"></i> defending</span>
+        <span><i class="bf-sw" style="background:#334155;border-color:#16a34a"></i> contained</span>
+        <span><span class="bf-line-key"></span> attack path</span>
+      </div>
+    </div>`;
+}
+
+// ---------------- SOC stack: SOAR + NDR + IOC hunt (Phase 5) --------------
+async function initSocStack() {
+  const box = document.getElementById("soc-stack");
+  if (!box || !state.exercise) return;
+  async function tick() {
+    let soar, ndr, hunt;
+    try {
+      [soar, ndr, hunt] = await Promise.all([
+        api("GET", `/exercises/${state.exercise}/soar`),
+        api("GET", `/exercises/${state.exercise}/ndr`),
+        api("GET", `/exercises/${state.exercise}/ioc-hunt`),
+      ]);
+    } catch { return; }
+    renderSocStack(box, soar, ndr, hunt);
+  }
+  await tick();
+  if (!socTimer) socTimer = setInterval(tick, 4000);
+}
+
+function renderSocStack(box, soar, ndr, hunt) {
+  const runs = (soar && soar.runs) || [];
+  const sm = (soar && soar.summary) || {};
+  const nt = (ndr && ndr.totals) || {};
+  const anomalies = (ndr && ndr.anomalies) || [];
+  const hits = hunt || [];
+
+  const soarHtml = runs.length ? `
+    <table class="mini"><thead><tr><th>Playbook</th><th>Sev</th><th>MTTR</th><th>Actions</th></tr></thead>
+    <tbody>${runs.slice(0, 6).map((r) => `<tr>
+      <td class="mono">${esc(r.playbook_id || "")}</td>
+      <td><span class="tag ${r.severity === "high" || r.severity === "critical" ? "" : "s0"}">${esc(r.severity || "")}</span></td>
+      <td class="mono">${r.mttr_s != null ? r.mttr_s + "s" : "—"}</td>
+      <td class="faint" style="font-size:11px">${esc((r.actions || []).map((a) => typeof a === "string" ? a : (a.label || a.type || "")).join(", ")).slice(0, 48)}</td>
+    </tr>`).join("")}</tbody></table>
+    <div class="faint" style="font-size:11px;margin-top:4px">${runs.length} run(s)${sm.mttr_avg_s != null ? ` · mean MTTR ${sm.mttr_avg_s}s` : ""}${sm.mttr_best_s != null ? ` · best ${sm.mttr_best_s}s` : ""}</div>`
+    : `<div class="faint" style="font-size:12px">No automated responses fired yet.</div>`;
+
+  const ndrHtml = `
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0">
+      <span class="tag">${nt.protocols || 0} protocols</span>
+      <span class="tag">${nt.operations || 0} ops</span>
+      <span class="tag">${nt.writes || 0} writes</span>
+      <span class="tag">${nt.captures || 0} captures</span>
+      <span class="tag ${anomalies.length ? "" : "s0"}">${anomalies.length} anomaly(ies)</span>
+    </div>
+    ${anomalies.length ? `<ul class="mini-list">${anomalies.slice(0, 4).map((a) =>
+      `<li><span class="tag" style="background:${a.severity === "high" ? "#dc2626" : "#a16207"};color:#fff">${esc(a.severity || "")}</span> <span class="mono">${esc(a.protocol || "")}</span> ${esc(a.signal || a.technique_id || "")}</li>`).join("")}</ul>` : ""}`;
+
+  const iocHtml = hits.length ? `<ul class="mini-list">${hits.slice(0, 5).map((h) =>
+      `<li><span class="mono">${esc(h.ioc ? h.ioc.value : "")}</span>
+        <span class="faint">×${h.event_count || 1}</span>
+        ${h.ioc && h.ioc.severity ? `<span class="tag ${h.ioc.severity === "high" || h.ioc.severity === "critical" ? "" : "s0"}">${esc(h.ioc.severity)}</span>` : ""}</li>`).join("")}</ul>`
+    : `<div class="faint" style="font-size:12px">No known indicators matched the timeline.</div>`;
+
+  box.innerHTML = `
+    <div class="soc-sub"><div class="soc-sub-h">⚡ SOAR auto-response</div>${soarHtml}</div>
+    <div class="soc-sub"><div class="soc-sub-h">📡 NDR</div>${ndrHtml}</div>
+    <div class="soc-sub"><div class="soc-sub-h">🔎 IOC hunt</div>${iocHtml}</div>`;
+}
+
 async function loadModuleSelect(scenario) {
   // Only signed modules can be launched; the server refuses the rest. With a
   // large imported catalog, listing thousands of disabled options would bury
@@ -1046,6 +1273,57 @@ async function runModule() {
         </div></div>`;
     }
     await loadTimeline();
+  } catch (e) { toast(e.message, "err"); }
+}
+
+// ---- Adversary (APT) emulation in the attack console --------------------
+async function initAptPanel() {
+  const sel = document.getElementById("apt-select");
+  if (!sel) return;
+  try {
+    const profs = await api("GET", "/apt-profiles");
+    sel.innerHTML = profs.map(p =>
+      `<option value="${esc(p.id)}">${esc(p.name)} — ${p.coverage_pct}% · ${p.runnable_modules} steps${p.matrix === "ics" ? " · OT" : ""}</option>`).join("");
+  } catch { sel.innerHTML = `<option value="">(profiles unavailable)</option>`; }
+  bind("btn-apt-run", runAptCampaign);
+  bind("btn-apt-rand", runRandomTtp);
+}
+
+async function _runStepsSequentially(steps, label) {
+  const out = document.getElementById("apt-result");
+  if (!steps.length) { toast("No runnable steps for that selection", "err"); return; }
+  let fired = 0;
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    if (out) out.innerHTML = `<div class="detline"><strong>${esc(label)}</strong>
+      <div class="faint" style="margin-top:3px">Running ${i + 1}/${steps.length}: ${esc(s.id)} (${esc((s.technique_ids || []).join(", "))})…</div></div>`;
+    try {
+      const res = await api("POST", `/exercises/${state.exercise}/modules`, { module_id: s.id });
+      fired += res.detections_fired || 0;
+    } catch (e) { /* keep going; some steps may be gated */ }
+  }
+  if (out) out.innerHTML = `<div class="detline" style="border-left-color:var(--green)">
+    <strong>✓ ${esc(label)} complete</strong>
+    <div class="faint" style="margin-top:3px">Ran ${steps.length} step(s); ${fired} detection(s) fired across the campaign.</div></div>`;
+  toast(`${label}: ${steps.length} step(s) executed`);
+  await loadTimeline();
+}
+
+async function runAptCampaign() {
+  const pid = document.getElementById("apt-select").value;
+  if (!pid) return;
+  try {
+    const plan = await api("POST", "/apt/campaign", { profile_id: pid });
+    if (!confirm(`Run ${plan.profile.name} — ${plan.steps.length} technique(s) in sequence?`)) return;
+    await _runStepsSequentially(plan.steps, plan.profile.name + " campaign");
+  } catch (e) { toast(e.message, "err"); }
+}
+
+async function runRandomTtp() {
+  const n = parseInt(document.getElementById("apt-rand-n").value, 10) || 3;
+  try {
+    const res = await api("POST", "/apt/randomize", { count: n });
+    await _runStepsSequentially(res.modules, `Randomized ${res.modules.length}-TTP burst`);
   } catch (e) { toast(e.message, "err"); }
 }
 
@@ -1312,7 +1590,7 @@ async function viewAudit() {
 }
 
 // ---------------- Admin panel (user provisioning) ----------------
-const ROLE_OPTS = ["red", "blue", "purple", "instructor", "solo", "security_leader", "admin"];
+const ROLE_OPTS = ["red", "blue", "purple", "yellow", "green", "instructor", "solo", "security_leader", "admin"];
 
 async function viewAdmin() {
   const m = $main();
@@ -1884,6 +2162,49 @@ async function renderChallengeForm(cid, scoring) {
 // ---------------- Skills & certificates ----------------
 const skillsState = { target: null };
 
+// ---------------- DFIR & malware-analysis labs (Phase 4) ----------------
+const DFIR_CAT_LABEL = { "malware-analysis": "🧬 Malware analysis", forensics: "🔬 Forensics" };
+async function viewLabs() {
+  const m = $main();
+  let data;
+  try { data = await api("GET", "/dfir-labs"); }
+  catch (e) { m.innerHTML = emptyState("⚠", "Could not load labs", esc(e.message)); return; }
+  const labs = (data && data.labs) || [];
+  const s = (data && data.summary) || {};
+  const groups = {};
+  labs.forEach((l) => { (groups[l.category] = groups[l.category] || []).push(l); });
+
+  const diffTag = (d) => `<span class="tag ${d === "easy" ? "s0" : ""}">${esc(d)}</span>`;
+  const card = (l) => `
+    <div class="dfir-card">
+      <h4>${esc(l.title)}</h4>
+      <div class="phelp" style="margin:0">${esc(l.prompt).replace(/```([\s\S]*?)```/g,
+        (_, body) => `</div><pre class="artefact">${body.trim().replace(/^(json|text|sh)\n/, "")}</pre><div class="phelp" style="margin:6px 0 0">`)
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, '<span class="mono">$1</span>')}</div>
+      <div class="dfir-meta">
+        ${diffTag(l.difficulty)}
+        <span class="tag">${l.points} pts</span>
+        ${l.technique_id ? `<span class="tag tech">${esc(l.technique_id)}</span>` : ""}
+        ${l.hint ? `<span class="faint" style="font-size:11px">💡 ${esc(l.hint)}</span>` : ""}
+      </div>
+    </div>`;
+
+  m.innerHTML = `
+    <div class="panel" style="margin-bottom:14px">
+      <div class="phead">Digital forensics &amp; malware-analysis labs
+        <span class="tag mode">${s.total || labs.length} labs</span></div>
+      <div class="phelp">Every lab is self-contained and benign — synthetic artefacts only, nothing executes.
+      Study the artefact, work the answer, then submit it for score in the
+      <strong>Practice Arena</strong> (Compete). Covers static &amp; dynamic malware triage, reverse
+      engineering, and disk / memory / network / database / multimedia forensics.</div>
+    </div>
+    ${Object.entries(groups).map(([cat, ls]) => `
+      <h3 style="margin:16px 0 8px">${DFIR_CAT_LABEL[cat] || esc(cat)}
+        <span class="faint" style="font-size:13px;font-weight:400">${ls.length}</span></h3>
+      <div class="dfir-grid">${ls.map(card).join("")}</div>`).join("")}`;
+}
+
 async function viewSkills() {
   const target = skillsState.target || session.username;
   const canManage = can("cohort:manage");
@@ -1972,6 +2293,7 @@ const VIEWS = {
   catalog: viewCatalog, ranges: viewRanges, exercise: viewExercise,
   reference: viewReference, audit: viewAudit, admin: viewAdmin,
   classes: viewClasses, compete: viewCompete, skills: viewSkills,
+  labs: viewLabs,
 };
 
 /* Kept short: the page title already names the section, so this line says what
@@ -1980,6 +2302,7 @@ const VIEW_HELP = {
   classes: "Create a class, enrol students, assign lessons, and track progress in the gradebook.",
   compete: "Scheduled CTF and team competitions. Join a team, submit flags, and climb the live leaderboard.",
   skills: "Your demonstrated ATT&amp;CK skills and framework coverage, and the certificates earned from them.",
+  labs: "Self-contained digital-forensics &amp; malware-analysis labs. Study the artefact, then play for score in the Practice Arena under Compete.",
   catalog: "Browse what the lab can run. Launch a scenario to create an isolated range.",
   ranges: "Prepare a range through its lifecycle, then start the exercise. Every range is isolated, with no internet access.",
   exercise: "The live lab. Your panels follow your role: red launches attacks, blue hunts the logs they leave behind.",
@@ -1991,10 +2314,11 @@ const VIEW_HELP = {
 const VIEW_TITLES = {
   classes: "Classes", catalog: "Catalog", ranges: "Ranges", exercise: "Exercise",
   reference: "Reference", audit: "Audit", admin: "Admin", compete: "Compete", skills: "Skills",
+  labs: "DFIR Labs",
 };
 
 function switchView(name) {
-  if (hmiTimer) { clearInterval(hmiTimer); hmiTimer = null; }
+  _clearExerciseTimers();
   state.view = name;
   document.querySelectorAll(".tab").forEach((t) =>
     t.classList.toggle("active", t.dataset.view === name));
@@ -2086,6 +2410,7 @@ function applySession(s) {
   // admin:audit server-side (see docs/TESTING.md) - hiding the tab is not the
   // fix, only the correct UI behaviour alongside it.
   document.getElementById("tab-audit").hidden = !can("admin:audit");
+  document.getElementById("btn-notif").hidden = false;
 }
 
 function clearSession() {
@@ -2129,6 +2454,7 @@ async function handleSsoRedirect() {
       applySession(s); hideLogin();
       toast(`Signed in as ${s.username} (${s.role})`);
       switchView(defaultView()); checkHealth(); setInterval(checkHealth, 15000);
+      startNotificationsPoll();
     } catch (e) { showLogin("SSO sign-in failed: " + e.message); }
     return true;
   }
@@ -2146,15 +2472,27 @@ async function doLogin(evt) {
   evt.preventDefault();
   const username = document.getElementById("li-user").value.trim();
   const password = document.getElementById("li-pass").value;
+  const mfa_code = document.getElementById("li-mfa").value.trim();
   try {
-    const s = await api("POST", "/login", { username, password });
+    const s = await api("POST", "/login", { username, password, mfa_code });
     applySession(s);
     hideLogin();
+    document.getElementById("li-mfa-wrap").hidden = true;
+    document.getElementById("li-mfa").value = "";
     toast(`Signed in as ${s.username} (${s.role})`);
     switchView(defaultView());
     checkHealth();
+    startNotificationsPoll();
   } catch (e) {
-    document.getElementById("li-err").textContent = e.message;
+    if (e.message === "mfa_required") {
+      // Second factor needed: reveal the code field and let them resubmit.
+      document.getElementById("li-mfa-wrap").hidden = false;
+      document.getElementById("li-mfa").focus();
+      document.getElementById("li-err").textContent =
+        "Enter the 6-digit code from your authenticator app (or a backup code).";
+    } else {
+      document.getElementById("li-err").textContent = e.message;
+    }
   }
 }
 
@@ -2189,8 +2527,197 @@ function openChangePassword() {
 
 async function doLogout() {
   try { await api("POST", "/logout", {}); } catch { /* ignore */ }
+  if (notifTimer) { clearInterval(notifTimer); notifTimer = null; }
   clearSession();
   showLogin("Signed out.");
+}
+
+// ---------------- Notifications & participant communication ----------------
+function startNotificationsPoll() {
+  if (notifTimer) clearInterval(notifTimer);
+  refreshNotifBadge();
+  notifTimer = setInterval(refreshNotifBadge, 20000);
+}
+
+async function refreshNotifBadge() {
+  try {
+    const { unread } = await api("GET", "/notifications/unread");
+    const badge = document.getElementById("notif-badge");
+    if (!badge) return;
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.hidden = !unread;
+  } catch { /* ignore transient errors */ }
+}
+
+async function openNotifications() {
+  let feed = [];
+  try { feed = await api("GET", "/notifications"); } catch (e) { toast(e.message, "err"); }
+  const canSend = can("notify:send");
+  const compose = canSend ? `
+    <form id="nf-compose" class="panel" style="margin-top:12px">
+      <div class="phead">Send a notification</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <select id="nf-scope">
+          <option value="broadcast">Everyone</option>
+          <option value="role">A role…</option>
+          <option value="exercise">An exercise…</option>
+        </select>
+        <select id="nf-kind">
+          <option value="announcement">Announcement</option>
+          <option value="alert">Alert</option>
+          <option value="scenario-update">Scenario update</option>
+          <option value="instructor-message">Instructor message</option>
+        </select>
+        <input id="nf-audience" placeholder="role / exercise id" style="flex:1;min-width:130px" hidden />
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="nf-body" placeholder="Message…" style="flex:1" />
+        <button class="act" type="submit">Send</button>
+      </div>
+    </form>` : `
+    <form id="nf-msg" class="panel" style="margin-top:12px">
+      <div class="phead">Message the instructors</div>
+      <div class="row"><input id="nf-msg-body" placeholder="Ask a question or report a blocker…" style="flex:1" />
+        <button class="act" type="submit">Send</button></div>
+    </form>`;
+  const KIND_ICON = { announcement: "📣", alert: "⚠️", "scenario-update": "✏️",
+    "instructor-message": "💬", message: "✉️", event: "◈" };
+  const list = feed.length ? feed.map(n => `
+    <div class="detline" style="${n.read ? "opacity:.6" : ""};border-left-color:${n.read ? "var(--border)" : "var(--amber,#d97706)"}">
+      <div><strong>${KIND_ICON[n.kind] || "•"} ${esc(n.title || n.kind)}</strong>
+        <span class="tag">${esc(n.kind)}</span>
+        ${n.scope !== "broadcast" ? `<span class="tag mode">${esc(n.scope)}${n.audience ? ":" + esc(n.audience) : ""}</span>` : ""}</div>
+      <div style="margin-top:3px">${esc(n.body)}</div>
+      <div class="faint mono" style="font-size:11px;margin-top:3px">${esc(n.from_user || "system")} · ${esc((n.ts_utc || "").replace("T", " ").slice(0, 16))} UTC</div>
+    </div>`).join("") : `<p class="muted">No notifications yet.</p>`;
+  const ov = el(`<div class="login-overlay">
+    <div class="login-card" style="max-width:560px;max-height:82vh;overflow:auto;text-align:left">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="font-size:18px;margin:0">Notifications</h2>
+        <div class="row" style="gap:6px">
+          <button class="ghost" id="nf-readall" style="padding:5px 10px">Mark all read</button>
+          <button class="ghost" id="nf-close" style="padding:5px 10px">Close</button>
+        </div>
+      </div>
+      <div style="margin-top:10px">${list}</div>
+      ${compose}
+    </div></div>`);
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); refreshNotifBadge(); };
+  ov.querySelector("#nf-close").onclick = close;
+  ov.querySelector("#nf-readall").onclick = async () => {
+    try { await api("POST", "/notifications/read-all", {}); } catch {}
+    close();
+  };
+  // mark everything shown as read on open
+  (async () => { try { await api("POST", "/notifications/read-all", {}); } catch {} refreshNotifBadge(); })();
+  const scopeSel = ov.querySelector("#nf-scope");
+  if (scopeSel) {
+    const aud = ov.querySelector("#nf-audience");
+    scopeSel.onchange = () => {
+      aud.hidden = scopeSel.value === "broadcast";
+      aud.placeholder = scopeSel.value === "role" ? "role (e.g. blue)" : "exercise id";
+    };
+    ov.querySelector("#nf-compose").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api("POST", "/notifications", {
+          scope: scopeSel.value, kind: ov.querySelector("#nf-kind").value,
+          audience: aud.value.trim(), body: ov.querySelector("#nf-body").value });
+        toast("Notification sent"); close();
+      } catch (err) { toast(err.message, "err"); }
+    };
+  }
+  const msgForm = ov.querySelector("#nf-msg");
+  if (msgForm) msgForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("POST", "/messages", { body: ov.querySelector("#nf-msg-body").value });
+      toast("Message sent to instructors"); close();
+    } catch (err) { toast(err.message, "err"); }
+  };
+}
+
+// ---------------- Security: multi-factor authentication --------------------
+async function openSecurity() {
+  let st = { enabled: false };
+  try { st = await api("GET", "/me/mfa"); } catch (e) { toast(e.message, "err"); }
+  const ov = el(`<div class="login-overlay"><div class="login-card" style="max-width:420px;text-align:left">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2 style="font-size:18px;margin:0">Security · MFA</h2>
+      <button class="ghost" id="mfa-close" style="padding:5px 10px">Close</button>
+    </div>
+    <div id="mfa-body" style="margin-top:12px"></div>
+  </div></div>`);
+  document.body.appendChild(ov);
+  ov.querySelector("#mfa-close").onclick = () => ov.remove();
+  const body = ov.querySelector("#mfa-body");
+
+  function renderStatus(s) {
+    if (s.enabled) {
+      body.innerHTML = `
+        <div class="detline" style="border-left-color:var(--green,#16a34a)">
+          <strong>✓ Two-factor authentication is on.</strong>
+          <div class="faint" style="margin-top:4px">${s.backup_codes_remaining} backup codes remaining.</div>
+        </div>
+        <label class="lbl" style="margin-top:12px">Enter a code to turn it off
+          <input id="mfa-dis" inputmode="numeric" placeholder="6-digit or backup code" /></label>
+        <button class="ghost" id="mfa-disable" style="margin-top:8px">Disable MFA</button>`;
+      ov.querySelector("#mfa-disable").onclick = async () => {
+        try {
+          await api("POST", "/me/mfa/disable", { code: ov.querySelector("#mfa-dis").value.trim() });
+          toast("MFA disabled"); renderStatus({ enabled: false });
+        } catch (e) { toast(e.message, "err"); }
+      };
+    } else {
+      body.innerHTML = `
+        <p class="phelp">Protect your account with a time-based code from an
+          authenticator app (Google Authenticator, Authy, FreeOTP, Aegis…).</p>
+        <button class="act lg" id="mfa-begin" style="margin-top:8px">Set up MFA</button>`;
+      ov.querySelector("#mfa-begin").onclick = beginSetup;
+    }
+  }
+
+  async function beginSetup() {
+    let setup;
+    try { setup = await api("POST", "/me/mfa/setup", {}); } catch (e) { return toast(e.message, "err"); }
+    body.innerHTML = `
+      <p class="phelp">1. Scan this QR with your authenticator app, or enter the key manually.</p>
+      <div style="display:flex;justify-content:center;margin:10px 0">
+        <div id="mfa-qr" style="background:#fff;padding:8px;border-radius:10px;line-height:0"></div>
+      </div>
+      <div class="faint" style="text-align:center;word-break:break-all;margin-top:4px">
+        Key: <span class="mono">${esc(setup.secret)}</span></div>
+      <label class="lbl" style="margin-top:12px">2. Enter the 6-digit code to confirm
+        <input id="mfa-code" inputmode="numeric" placeholder="123456" autocomplete="one-time-code" /></label>
+      <button class="act lg" id="mfa-confirm" style="margin-top:8px">Confirm & enable</button>
+      <p id="mfa-err" class="login-err"></p>`;
+    // Inject the QR and size it to fit the box (the SVG carries its own px size).
+    const qrBox = ov.querySelector("#mfa-qr");
+    qrBox.innerHTML = setup.qr_svg;
+    const svg = qrBox.querySelector("svg");
+    if (svg) { svg.setAttribute("width", "180"); svg.setAttribute("height", "180"); }
+    ov.querySelector("#mfa-confirm").onclick = async () => {
+      try {
+        const res = await api("POST", "/me/mfa/enable", { code: ov.querySelector("#mfa-code").value.trim() });
+        showBackupCodes(res.backup_codes);
+      } catch (e) { ov.querySelector("#mfa-err").textContent = e.message; }
+    };
+  }
+
+  function showBackupCodes(codes) {
+    body.innerHTML = `
+      <div class="detline" style="border-left-color:var(--green,#16a34a)">
+        <strong>✓ MFA is now enabled.</strong></div>
+      <p class="phelp" style="margin-top:10px">Save these one-time backup codes somewhere safe.
+        Each works once if you lose your authenticator. They will not be shown again.</p>
+      <div class="mono" style="columns:2;gap:10px;background:var(--panel-2,#f1f5f9);border:1px solid var(--border,#e2e8f0);border-radius:8px;padding:12px;margin-top:8px;font-size:13px">
+        ${codes.map(c => `<div>${esc(c)}</div>`).join("")}</div>
+      <button class="act lg" id="mfa-done" style="margin-top:12px">Done</button>`;
+    ov.querySelector("#mfa-done").onclick = () => ov.remove();
+  }
+
+  renderStatus(st);
 }
 
 async function bootstrap() {
@@ -2198,6 +2725,8 @@ async function bootstrap() {
   document.getElementById("login-form").addEventListener("submit", doLogin);
   document.getElementById("btn-logout").addEventListener("click", doLogout);
   document.getElementById("btn-passwd").addEventListener("click", openChangePassword);
+  document.getElementById("btn-security").addEventListener("click", openSecurity);
+  document.getElementById("btn-notif").addEventListener("click", openNotifications);
   document.querySelectorAll(".tab").forEach((t) =>
     t.addEventListener("click", () => switchView(t.dataset.view)));
 
@@ -2224,6 +2753,7 @@ async function bootstrap() {
       switchView(defaultView());
       checkHealth();
       setInterval(checkHealth, 15000);
+      startNotificationsPoll();
       return;
     } catch { clearSession(); }
   }

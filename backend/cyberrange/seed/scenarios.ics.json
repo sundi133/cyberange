@@ -2454,5 +2454,472 @@
     }
    ]
   }
+ },
+ {
+  "id": "CR-ICS-S-IIOT-OPEN-BROKER",
+  "name": "Open MQTT broker: anonymous command injection (live MQTT)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "beginner",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-IIOT",
+  "sector": "iiot",
+  "matrix": "ics",
+  "requires_ot_sim": false,
+  "team_objective": "Connect anonymously to the MQTT broker and command the pump station to overflow.  Blue: Detect the anonymous connection and the unauthorized command publish, and restore safe control.",
+  "technique_ids": [
+   "T0842",
+   "T0861",
+   "T0855",
+   "T0831",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-MQTT-ENUM",
+   "CR-ICS-MQTT-CMD",
+   "CR-ICS-MQTT-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Connect anonymously to the MQTT broker and command the pump station to overflow.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the anonymous connection and the unauthorized command publish, and restore safe control.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "The most common IIoT failure: an MQTT broker that accepts anonymous clients. This drill connects with no credentials, subscribes to the whole plant tree (telemetry exfiltration), then PUBLISHes real commands to the pump and valve topics - as genuine MQTT frames - driving the tank to overflow.",
+   "concepts": [
+    "An open MQTT broker lets anyone read all telemetry and command any actuator.",
+    "The detection is provenance + authentication: an anonymous client publishing to a command topic.",
+    "Broker hardening (auth, ACLs, TLS) removes the entire attack class."
+   ],
+   "steps": [
+    {
+     "title": "MQTT anonymous connect and topic enumeration",
+     "module_id": "CR-ICS-MQTT-ENUM",
+     "instructions": "Run the simulated step: connecting anonymously to an MQTT broker and subscribing to every plant topic.",
+     "observe": "Expected telemetry: anonymous MQTT CONNECT accepted; SUBSCRIBE to the whole topic tree; telemetry disclosure."
+    },
+    {
+     "title": "MQTT command publish to an actuator topic",
+     "module_id": "CR-ICS-MQTT-CMD",
+     "instructions": "Run the simulated step: publishing an unauthorized command to an MQTT actuator topic.",
+     "observe": "Expected telemetry: PUBLISH to a command topic from an unauthorized client; actuator state change; no broker auth."
+    },
+    {
+     "title": "MQTT command flood to overflow the tank",
+     "module_id": "CR-ICS-MQTT-OUTAGE",
+     "instructions": "Run the simulated step: publishing MQTT commands that force the pump on and the valve shut to overflow the tank.",
+     "observe": "Expected telemetry: multiple actuator command publishes; tank overflow / alarm; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What makes an MQTT broker dangerous by default?",
+     "options": [
+      "It accepts anonymous connections and has no topic ACLs",
+      "It uses TCP",
+      "It publishes JSON"
+     ],
+     "answer": 0,
+     "explain": "Anonymous access with no ACLs lets anyone subscribe to and command every topic."
+    },
+    {
+     "q": "What is the clearest sign of an IIoT command-injection attack?",
+     "options": [
+      "A command PUBLISH to an actuator topic from an unauthorized client",
+      "A sensor reading",
+      "A keepalive PINGREQ"
+     ],
+     "answer": 0,
+     "explain": "A command publish from a client that should never issue commands is the tell."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-IIOT-OPCUA-NONE",
+  "name": "OPC-UA SecurityPolicy None: unauthenticated write (live OPC-UA)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "intermediate",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-IIOT",
+  "sector": "iiot",
+  "matrix": "ics",
+  "requires_ot_sim": false,
+  "team_objective": "Open an OPC-UA channel with no security and Write a command node to move the process.  Blue: Detect the None-policy channel and the unauthenticated Write to a command node.",
+  "technique_ids": [
+   "T0842",
+   "T0861",
+   "T0855",
+   "T0836",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-OPC-ENUM",
+   "CR-ICS-OPC-WRITE",
+   "CR-ICS-OPC-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Open an OPC-UA channel with no security and Write a command node to move the process.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the None-policy channel and the unauthenticated Write to a command node.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "OPC-UA is the convergence protocol of modern OT/IIoT, and its security is optional. This drill opens a real OPC-UA binary channel on SecurityPolicy None, Reads the address space, then Writes command nodes - genuine OPC-UA frames - to drive the tank to overflow.",
+   "concepts": [
+    "OPC-UA on SecurityPolicy None with anonymous access means no authentication at all.",
+    "A Write to a command node over such a channel is the sabotage primitive.",
+    "Requiring Sign&Encrypt and a user token removes the attack."
+   ],
+   "steps": [
+    {
+     "title": "OPC-UA unauthenticated address-space Read",
+     "module_id": "CR-ICS-OPC-ENUM",
+     "instructions": "Run the simulated step: reading an OPC-UA address space over an unauthenticated SecurityPolicy-None channel.",
+     "observe": "Expected telemetry: OPC-UA channel on SecurityPolicy None; Read of the node tree; no session authentication."
+    },
+    {
+     "title": "OPC-UA Write to a command node",
+     "module_id": "CR-ICS-OPC-WRITE",
+     "instructions": "Run the simulated step: writing an OPC-UA command node over an unauthenticated channel.",
+     "observe": "Expected telemetry: OPC-UA Write to a command node; SecurityPolicy None; actuator/setpoint change."
+    },
+    {
+     "title": "OPC-UA Writes to overflow the tank",
+     "module_id": "CR-ICS-OPC-OUTAGE",
+     "instructions": "Run the simulated step: writing OPC-UA command nodes to force the pump on and the valve shut.",
+     "observe": "Expected telemetry: multiple OPC-UA command Writes; tank overflow / alarm; loss of availability."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "What is the OPC-UA misconfiguration being exploited?",
+     "options": [
+      "SecurityPolicy None with anonymous access",
+      "A long node id",
+      "Reading the Server object"
+     ],
+     "answer": 0,
+     "explain": "None policy + anonymous means the channel is unauthenticated and unencrypted."
+    },
+    {
+     "q": "Which OPC-UA service actually moves the process?",
+     "options": [
+      "Write (to a command node)",
+      "Browse",
+      "Read"
+     ],
+     "answer": 0,
+     "explain": "Write changes a node's value; a Write to a command node changes the plant."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-SPACE-TC-INJECT",
+  "name": "CCSDS telecommand injection on an open uplink (live CCSDS)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-SPACE",
+  "sector": "space",
+  "matrix": "ics",
+  "requires_ot_sim": false,
+  "team_objective": "Reach the uplink and inject CCSDS telecommands to leave safe mode and power off the payload.  Blue: Detect telecommands from an unauthorized ground station and the resulting loss of mission.",
+  "technique_ids": [
+   "T0861",
+   "T0855",
+   "T0831",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-CCSDS-POLL",
+   "CR-ICS-CCSDS-SAFE",
+   "CR-ICS-CCSDS-OUTAGE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Reach the uplink and inject CCSDS telecommands to leave safe mode and power off the payload.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect telecommands from an unauthorized ground station and the resulting loss of mission.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Spacecraft command links frequently authenticate the ground station network but not the telecommand packet. This drill uplinks real CCSDS Space Packets - a telemetry request, EXIT_SAFE + FIRE_THRUSTER, then PAYLOAD_OFF - moving real bus state to a loss of mission.",
+   "concepts": [
+    "CCSDS Space Packets carry no authentication of their own; the uplink is the trust boundary.",
+    "Leaving safe mode and firing a thruster via injected telecommand disturbs attitude.",
+    "Powering off the payload is a direct loss of mission."
+   ],
+   "steps": [
+    {
+     "title": "CCSDS telemetry request (bus enumeration)",
+     "module_id": "CR-ICS-CCSDS-POLL",
+     "instructions": "Run the simulated step: uplinking a CCSDS telemetry request to enumerate the spacecraft bus.",
+     "observe": "Expected telemetry: CCSDS telecommand from an unauthorized ground station; telemetry readout; bus-state disclosure."
+    },
+    {
+     "title": "CCSDS leave safe mode and fire a thruster",
+     "module_id": "CR-ICS-CCSDS-SAFE",
+     "instructions": "Run the simulated step: uplinking CCSDS telecommands to leave safe mode and fire a thruster.",
+     "observe": "Expected telemetry: CCSDS EXIT_SAFE telecommand; FIRE_THRUSTER outside a slew; attitude disturbance."
+    },
+    {
+     "title": "CCSDS payload power-off (loss of mission)",
+     "module_id": "CR-ICS-CCSDS-OUTAGE",
+     "instructions": "Run the simulated step: uplinking a CCSDS telecommand to power off the spacecraft payload.",
+     "observe": "Expected telemetry: CCSDS PAYLOAD_OFF telecommand; payload power loss; loss of mission."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why is telecommand injection feasible on many space links?",
+     "options": [
+      "The packet itself is unauthenticated; only the uplink is trusted",
+      "CCSDS encrypts every packet",
+      "The bus ignores commands"
+     ],
+     "answer": 0,
+     "explain": "Without packet authentication, anyone who reaches the uplink can command the bus."
+    },
+    {
+     "q": "What is the loss-of-mission telecommand in this drill?",
+     "options": [
+      "PAYLOAD_OFF",
+      "a telemetry request",
+      "ENTER_SAFE"
+     ],
+     "answer": 0,
+     "explain": "Powering the payload off ends the mission even if the bus is otherwise healthy."
+    }
+   ]
+  }
+ },
+ {
+  "id": "CR-ICS-S-UAV-MAVLINK-HIJACK",
+  "name": "MAVLink command injection: disarm in flight (live MAVLink)",
+  "version": "1.0.0",
+  "mode": "red-blue",
+  "difficulty": "advanced",
+  "duration_min": [
+   60,
+   120
+  ],
+  "topology_id": "TOPO-ICS-UAV",
+  "sector": "uav",
+  "matrix": "ics",
+  "requires_ot_sim": false,
+  "team_objective": "Join the unauthenticated MAVLink link and inject a disarm/land to bring the airframe down.  Blue: Detect the rogue command source on the control link and the in-flight disarm.",
+  "technique_ids": [
+   "T0842",
+   "T0861",
+   "T0855",
+   "T0827",
+   "T0826",
+   "T0814"
+  ],
+  "module_ids": [
+   "CR-ICS-MAV-RECON",
+   "CR-ICS-MAV-DISARM",
+   "CR-ICS-MAV-MODE"
+  ],
+  "objectives": [
+   {
+    "role": "red",
+    "text": "Join the unauthenticated MAVLink link and inject a disarm/land to bring the airframe down.",
+    "points": 40
+   },
+   {
+    "role": "blue",
+    "text": "Detect the rogue command source on the control link and the in-flight disarm.",
+    "points": 60
+   }
+  ],
+  "injects": [
+   {
+    "at_min": 15,
+    "type": "ops-report",
+    "text": "Control-room operator reports an unexpected process reading."
+   },
+   {
+    "at_min": 40,
+    "type": "escalation",
+    "text": "Shift supervisor escalates a possible safety concern."
+   },
+   {
+    "at_min": 55,
+    "type": "hint",
+    "text": "Optional hint: compare HMI values against independent ground truth and check command provenance."
+   }
+  ],
+  "expected_evidence": [
+   "OT network capture",
+   "EWS/HMI host events",
+   "controller program/parameter state",
+   "alarm/reporting state",
+   "command provenance",
+   "case actions"
+  ],
+  "safety_class": "S1",
+  "learning": {
+   "overview": "Most drones fly an unauthenticated MAVLink link. This drill joins the link, enumerates the airframe, then injects real MAVLink COMMAND_LONG frames - an in-flight disarm and a forced land - with correct X.25 checksums, taking the airframe down.",
+   "concepts": [
+    "MAVLink links are usually unauthenticated: any station on the link can command the vehicle.",
+    "An injected disarm while airborne cuts the motors - immediate loss of the airframe.",
+    "Signing (MAVLink2 message signing) or a link-layer tunnel removes the injection."
+   ],
+   "steps": [
+    {
+     "title": "MAVLink link recon and capability request",
+     "module_id": "CR-ICS-MAV-RECON",
+     "instructions": "Run the simulated step: joining a MAVLink control link and requesting the autopilot capabilities.",
+     "observe": "Expected telemetry: MAVLink HEARTBEAT on an unauthenticated link; capability request; system/component enumeration."
+    },
+    {
+     "title": "MAVLink disarm injection in flight",
+     "module_id": "CR-ICS-MAV-DISARM",
+     "instructions": "Run the simulated step: injecting a MAVLink disarm command while the airframe is in flight.",
+     "observe": "Expected telemetry: injected COMMAND_LONG ARM_DISARM; disarm while airborne; motors cut."
+    },
+    {
+     "title": "MAVLink forced land/mode change",
+     "module_id": "CR-ICS-MAV-MODE",
+     "instructions": "Run the simulated step: injecting a MAVLink NAV_LAND command to force the airframe down.",
+     "observe": "Expected telemetry: injected NAV_LAND / mode change; unplanned descent; loss of the airframe/mission."
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Why can a MAVLink link be hijacked?",
+     "options": [
+      "The link is unauthenticated - any station can inject valid commands",
+      "The CRC is secret",
+      "It uses UDP only"
+     ],
+     "answer": 0,
+     "explain": "Without message signing, a valid-looking command from any station is obeyed."
+    },
+    {
+     "q": "What is the most destructive injected command in flight?",
+     "options": [
+      "Disarm (ARM_DISARM with param1=0)",
+      "Request capabilities",
+      "Heartbeat"
+     ],
+     "answer": 0,
+     "explain": "Disarming in flight cuts the motors and the airframe falls."
+    }
+   ]
+  }
  }
 ]

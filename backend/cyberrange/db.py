@@ -114,7 +114,11 @@ CREATE TABLE IF NOT EXISTS users (
     pw_salt TEXT NOT NULL,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
-    created_by TEXT
+    created_by TEXT,
+    mfa_secret TEXT,
+    mfa_enabled INTEGER NOT NULL DEFAULT 0,
+    mfa_backup TEXT,
+    mfa_backup_salt TEXT
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -122,6 +126,54 @@ CREATE TABLE IF NOT EXISTS sessions (
     username TEXT NOT NULL,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id {AUTOPK},
+    ts_utc TEXT NOT NULL,
+    from_user TEXT,
+    from_role TEXT,
+    scope TEXT NOT NULL,
+    audience TEXT,
+    kind TEXT NOT NULL,
+    title TEXT,
+    body TEXT NOT NULL,
+    meta TEXT
+);
+
+CREATE TABLE IF NOT EXISTS notification_reads (
+    notification_id INTEGER NOT NULL,
+    username TEXT NOT NULL,
+    read_at TEXT NOT NULL,
+    PRIMARY KEY (notification_id, username)
+);
+
+CREATE TABLE IF NOT EXISTS iocs (
+    id {AUTOPK},
+    ioc_type TEXT NOT NULL,
+    value TEXT NOT NULL,
+    source TEXT,
+    severity TEXT,
+    technique_id TEXT,
+    exercise_id TEXT,
+    tags TEXT,
+    description TEXT,
+    added_by TEXT,
+    ts_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS soar_runs (
+    id {AUTOPK},
+    exercise_id TEXT NOT NULL,
+    playbook_id TEXT NOT NULL,
+    trigger_detection TEXT,
+    technique_id TEXT,
+    severity TEXT,
+    actions TEXT,
+    mttr_s REAL,
+    status TEXT NOT NULL,
+    actor TEXT,
+    ts_utc TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS cohorts (
@@ -253,6 +305,12 @@ def _schema_for(dialect: str) -> str:
 # alter an existing table, so a database created by an older build is missing
 # them. Each entry is applied with ADD COLUMN if absent (safe and idempotent).
 _ADDED_COLUMNS: dict[str, dict[str, str]] = {
+    "users": {
+        "mfa_secret": "TEXT",
+        "mfa_enabled": "INTEGER NOT NULL DEFAULT 0",
+        "mfa_backup": "TEXT",
+        "mfa_backup_salt": "TEXT",
+    },
     "detections": {
         "rule_id": "TEXT",
         "basis": "TEXT",

@@ -6,7 +6,8 @@ accounts are scoped to a single exercise run; admins/instructors see all.
 
 from __future__ import annotations
 
-ROLES = ["red", "blue", "purple", "instructor", "admin", "solo", "security_leader"]
+ROLES = ["red", "blue", "purple", "yellow", "green", "instructor", "admin",
+         "solo", "security_leader"]
 
 # Permission catalog.
 PERMISSIONS = {
@@ -21,6 +22,8 @@ PERMISSIONS = {
     "cohort:manage", "assignment:manage", "gradebook:read", "learn:participate",
     "scenario:author",
     "competition:read", "competition:participate", "competition:manage",
+    "notify:send",
+    "soar:respond",
     "admin:manage_users", "admin:manage_images", "admin:audit", "admin:emergency",
 }
 
@@ -34,11 +37,29 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "catalog:read", "range:read", "exercise:read", "exercise:participate",
         "exercise:submit_evidence", "module:read", "report:read", "scoring:read",
         "learn:participate", "competition:read", "competition:participate",
+        "soar:respond",
     },
     "purple": {
         "catalog:read", "range:read", "exercise:read", "exercise:participate",
         "module:read", "module:execute", "report:read", "scoring:read",
         "learn:participate", "competition:read", "competition:participate",
+        "soar:respond",
+    },
+    # Yellow = builders (developers / sysadmins who stand up and harden the
+    # environment). Build-and-evidence focus; cannot launch attacker modules.
+    "yellow": {
+        "catalog:read", "range:read", "range:create", "range:lifecycle",
+        "exercise:read", "exercise:participate", "exercise:submit_evidence",
+        "module:read", "report:read", "scenario:author",
+        "learn:participate", "competition:read", "competition:participate",
+    },
+    # Green = detection / automation engineers bridging blue and yellow. Replay
+    # and detection-engineering focus (like purple) plus scoring visibility.
+    "green": {
+        "catalog:read", "range:read", "exercise:read", "exercise:participate",
+        "exercise:submit_evidence", "module:read", "module:execute",
+        "report:read", "scoring:read", "learn:participate",
+        "competition:read", "competition:participate", "soar:respond",
     },
     "solo": {
         "catalog:read", "range:read", "range:create", "range:lifecycle",
@@ -52,6 +73,7 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
         "module:read", "module:execute", "report:read", "scoring:read",
         "cohort:manage", "assignment:manage", "gradebook:read", "scenario:author",
         "competition:read", "competition:manage", "competition:participate",
+        "notify:send", "soar:respond",
     },
     "security_leader": {
         "catalog:read", "range:read", "exercise:read", "report:read", "scoring:read",
@@ -81,6 +103,12 @@ ROLE_SUMMARY: dict[str, str] = {
     "purple": "Replay & tuning. Participate, execute modules for deterministic "
               "replay, and read scoring and reports. Coordinates detection "
               "improvement between baseline and replay.",
+    "yellow": "Builder. Developers and sysadmins who stand up and harden the "
+              "environment: create ranges, drive the lifecycle, author scenarios, "
+              "and submit build evidence. Cannot launch attacker modules.",
+    "green": "Detection / automation engineer. Bridges blue and yellow: execute "
+             "modules for replay, build and tune detections, and read scoring and "
+             "reports. The automation counterpart to purple.",
     "solo": "Student / guided learner. Takes assigned lessons that walk through "
             "briefing, hands-on tasks on an auto-provisioned range, and a knowledge "
             "check - learning within the platform at their own pace.",
@@ -115,6 +143,8 @@ PERMISSION_LABELS: dict[str, str] = {
     "competition:read": "View competitions & leaderboards",
     "competition:participate": "Join a team and submit flags",
     "competition:manage": "Create competitions & author challenges",
+    "notify:send": "Send announcements, alerts & messages to participants",
+    "soar:respond": "Run SOAR response playbooks & manage the IOC store",
     "admin:manage_users": "Provision & manage user accounts",
     "admin:manage_images": "Manage VM/OCI images",
     "admin:audit": "Read the audit ledger",

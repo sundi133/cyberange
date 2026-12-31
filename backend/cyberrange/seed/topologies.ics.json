@@ -282,5 +282,249 @@
    "total_ram_gb": 34
   },
   "egress": "default-deny"
+ },
+ {
+  "id": "TOPO-ICS-IIOT",
+  "name": "Smart-infrastructure IIoT estate (MQTT / OPC-UA)",
+  "version": "1.0.0",
+  "description": "Reference IIoT range for a smart-infrastructure / building-automation site: field sensors and actuators publish and subscribe over an MQTT broker and an OPC-UA server that bridge to a SCADA/historian tier. Models the pervasive 'open broker / SecurityPolicy None' misconfiguration. Broker, OPC-UA server and devices are simulators.",
+  "vms": [
+   {
+    "name": "attacker",
+    "zone": "red",
+    "os": "linux",
+    "image": "kali-hardened:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "iiot-gateway",
+    "zone": "purdue-l3.5",
+    "os": "linux",
+    "image": "iiot-gateway-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "mqtt-broker",
+    "zone": "purdue-l2",
+    "os": "linux",
+    "image": "mqtt-broker-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "opcua-server",
+    "zone": "purdue-l2",
+    "os": "linux",
+    "image": "opcua-server-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "historian",
+    "zone": "purdue-l3",
+    "os": "linux",
+    "image": "historian:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "edge-plc",
+    "zone": "purdue-l1",
+    "os": "linux",
+    "image": "plc-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "sec-console",
+    "zone": "security",
+    "os": "linux",
+    "image": "wazuh-suricata-zeek-ot:1.0",
+    "cpu": 4,
+    "ram_gb": 8
+   }
+  ],
+  "networks": [
+   {
+    "name": "it-lan",
+    "type": "isolated",
+    "cidr": "10.43.4.0/24"
+   },
+   {
+    "name": "iiot-dmz",
+    "type": "isolated",
+    "cidr": "10.43.35.0/24"
+   },
+   {
+    "name": "iiot-cell",
+    "type": "isolated",
+    "cidr": "10.43.1.0/24"
+   },
+   {
+    "name": "mgmt",
+    "type": "control-plane-only",
+    "cidr": "10.99.0.0/24"
+   }
+  ],
+  "identities": [
+   "operator@site.local",
+   "integrator@site.local",
+   "svc-mqtt@site.local"
+  ],
+  "resource_limits": {
+   "total_cpu": 16,
+   "total_ram_gb": 34
+  },
+  "egress": "default-deny"
+ },
+ {
+  "id": "TOPO-ICS-SPACE",
+  "name": "Satellite ground segment (CCSDS telecommand/telemetry)",
+  "version": "1.0.0",
+  "description": "Reference space-segment range: a mission operations centre and ground station uplink telecommands to a spacecraft bus over CCSDS Space Packets and receive telemetry. Models unauthenticated telecommand injection on the uplink. Spacecraft bus is a simulator.",
+  "vms": [
+   {
+    "name": "attacker",
+    "zone": "red",
+    "os": "linux",
+    "image": "kali-hardened:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "moc",
+    "zone": "ground",
+    "os": "linux",
+    "image": "mission-ops-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "ground-station",
+    "zone": "ground",
+    "os": "linux",
+    "image": "ground-station-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "spacecraft-bus",
+    "zone": "space",
+    "os": "linux",
+    "image": "spacecraft-bus-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "sec-console",
+    "zone": "security",
+    "os": "linux",
+    "image": "wazuh-suricata-zeek-ot:1.0",
+    "cpu": 4,
+    "ram_gb": 8
+   }
+  ],
+  "networks": [
+   {
+    "name": "ground-lan",
+    "type": "isolated",
+    "cidr": "10.44.1.0/24"
+   },
+   {
+    "name": "uplink",
+    "type": "isolated",
+    "cidr": "10.44.9.0/24"
+   },
+   {
+    "name": "mgmt",
+    "type": "control-plane-only",
+    "cidr": "10.99.0.0/24"
+   }
+  ],
+  "identities": [
+   "operator@moc.local",
+   "flight-dynamics@moc.local"
+  ],
+  "resource_limits": {
+   "total_cpu": 14,
+   "total_ram_gb": 30
+  },
+  "egress": "default-deny"
+ },
+ {
+  "id": "TOPO-ICS-UAV",
+  "name": "Unmanned aerial vehicle control link (MAVLink)",
+  "version": "1.0.0",
+  "description": "Reference UAV range: a ground control station commands an autopilot/airframe over a MAVLink link. Models unauthenticated command injection on the control channel (arm/disarm, mode change, land). Autopilot and airframe are simulators.",
+  "vms": [
+   {
+    "name": "attacker",
+    "zone": "red",
+    "os": "linux",
+    "image": "kali-hardened:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "gcs",
+    "zone": "ground",
+    "os": "linux",
+    "image": "gcs-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 6
+   },
+   {
+    "name": "mavlink-router",
+    "zone": "ground",
+    "os": "linux",
+    "image": "mavlink-router-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "autopilot",
+    "zone": "airframe",
+    "os": "linux",
+    "image": "autopilot-sim:1.0",
+    "cpu": 2,
+    "ram_gb": 4
+   },
+   {
+    "name": "sec-console",
+    "zone": "security",
+    "os": "linux",
+    "image": "wazuh-suricata-zeek-ot:1.0",
+    "cpu": 4,
+    "ram_gb": 8
+   }
+  ],
+  "networks": [
+   {
+    "name": "gcs-lan",
+    "type": "isolated",
+    "cidr": "10.45.1.0/24"
+   },
+   {
+    "name": "control-link",
+    "type": "isolated",
+    "cidr": "10.45.9.0/24"
+   },
+   {
+    "name": "mgmt",
+    "type": "control-plane-only",
+    "cidr": "10.99.0.0/24"
+   }
+  ],
+  "identities": [
+   "pilot@gcs.local",
+   "mission-planner@gcs.local"
+  ],
+  "resource_limits": {
+   "total_cpu": 12,
+   "total_ram_gb": 26
+  },
+  "egress": "default-deny"
  }
 ]

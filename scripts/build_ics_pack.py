@@ -300,6 +300,58 @@ _M = [
      ["S7 PLC Stop (function 0x29)", "CPU halt", "process stop / loss of availability"],
      "An S7 PLC Stop halts the CPU - a direct denial of control and availability.",
      "sending a Siemens S7 PLC Stop to halt the CPU"),
+    # --- MQTT IIoT modules (live protocol, Phase 3) ---
+    ("MQTT-ENUM", "MQTT anonymous connect and topic enumeration", ["T0842", "T0861"], "Collection",
+     ["anonymous MQTT CONNECT accepted", "SUBSCRIBE to the whole topic tree", "telemetry disclosure"],
+     "An anonymous MQTT connection that subscribes to the plant tree exfiltrates all telemetry.",
+     "connecting anonymously to an MQTT broker and subscribing to every plant topic"),
+    ("MQTT-CMD", "MQTT command publish to an actuator topic", ["T0855", "T0831"], "Impair Process Control",
+     ["PUBLISH to a command topic from an unauthorized client", "actuator state change", "no broker auth"],
+     "A command PUBLISH to an actuator topic from an unauthorized client is the IIoT sabotage primitive.",
+     "publishing an unauthorized command to an MQTT actuator topic"),
+    ("MQTT-OUTAGE", "MQTT command flood to overflow the tank", ["T0826", "T0814"], "Impact",
+     ["multiple actuator command publishes", "tank overflow / alarm", "loss of availability"],
+     "Forcing the pump on and the valve shut over MQTT drives the tank to overflow.",
+     "publishing MQTT commands that force the pump on and the valve shut to overflow the tank"),
+    # --- OPC-UA IIoT modules (live protocol, Phase 3) ---
+    ("OPC-ENUM", "OPC-UA unauthenticated address-space Read", ["T0842", "T0861"], "Collection",
+     ["OPC-UA channel on SecurityPolicy None", "Read of the node tree", "no session authentication"],
+     "An OPC-UA Read over a None-policy channel enumerates the whole process address space.",
+     "reading an OPC-UA address space over an unauthenticated SecurityPolicy-None channel"),
+    ("OPC-WRITE", "OPC-UA Write to a command node", ["T0855", "T0836"], "Impair Process Control",
+     ["OPC-UA Write to a command node", "SecurityPolicy None", "actuator/setpoint change"],
+     "An OPC-UA Write to a command node over a None channel changes the process without authentication.",
+     "writing an OPC-UA command node over an unauthenticated channel"),
+    ("OPC-OUTAGE", "OPC-UA Writes to overflow the tank", ["T0826", "T0814"], "Impact",
+     ["multiple OPC-UA command Writes", "tank overflow / alarm", "loss of availability"],
+     "OPC-UA Writes forcing the pump on and the valve shut drive the tank to overflow.",
+     "writing OPC-UA command nodes to force the pump on and the valve shut"),
+    # --- CCSDS space-segment modules (live protocol, Phase 3) ---
+    ("CCSDS-POLL", "CCSDS telemetry request (bus enumeration)", ["T0861"], "Collection",
+     ["CCSDS telecommand from an unauthorized ground station", "telemetry readout", "bus-state disclosure"],
+     "A CCSDS telemetry request from anything but the mission ops centre enumerates the bus.",
+     "uplinking a CCSDS telemetry request to enumerate the spacecraft bus"),
+    ("CCSDS-SAFE", "CCSDS leave safe mode and fire a thruster", ["T0855", "T0831"], "Impair Process Control",
+     ["CCSDS EXIT_SAFE telecommand", "FIRE_THRUSTER outside a slew", "attitude disturbance"],
+     "An injected CCSDS telecommand that leaves safe mode and fires a thruster disturbs attitude.",
+     "uplinking CCSDS telecommands to leave safe mode and fire a thruster"),
+    ("CCSDS-OUTAGE", "CCSDS payload power-off (loss of mission)", ["T0826", "T0814"], "Impact",
+     ["CCSDS PAYLOAD_OFF telecommand", "payload power loss", "loss of mission"],
+     "A CCSDS telecommand that powers off the payload is a direct loss of mission.",
+     "uplinking a CCSDS telecommand to power off the spacecraft payload"),
+    # --- MAVLink UAV modules (live protocol, Phase 3) ---
+    ("MAV-RECON", "MAVLink link recon and capability request", ["T0842", "T0861"], "Collection",
+     ["MAVLink HEARTBEAT on an unauthenticated link", "capability request", "system/component enumeration"],
+     "Joining an unauthenticated MAVLink link and requesting capabilities enumerates the airframe.",
+     "joining a MAVLink control link and requesting the autopilot capabilities"),
+    ("MAV-DISARM", "MAVLink disarm injection in flight", ["T0855", "T0827"], "Impair Process Control",
+     ["injected COMMAND_LONG ARM_DISARM", "disarm while airborne", "motors cut"],
+     "An injected MAVLink disarm while the airframe is in flight cuts the motors - loss of control.",
+     "injecting a MAVLink disarm command while the airframe is in flight"),
+    ("MAV-MODE", "MAVLink forced land/mode change", ["T0826", "T0814"], "Impact",
+     ["injected NAV_LAND / mode change", "unplanned descent", "loss of the airframe/mission"],
+     "An injected MAVLink NAV_LAND forces the airframe down - loss of the mission.",
+     "injecting a MAVLink NAV_LAND command to force the airframe down"),
 ]
 
 
@@ -442,6 +494,70 @@ S7_SPECS = {
     "S7-STOP": {"source": "attacker", "outputs": 4,
                 "ops": [{"fn": "read", "note": "read CPU state"},
                         {"fn": "plc_stop", "note": "S7 PLC Stop - halt the CPU"}]},
+}
+
+
+# Phase 3 (IIoT, MQTT): a misconfigured broker that accepts anonymous clients.
+# The attack is unauthenticated connect + command publish to an actuator topic
+# (and telemetry exfiltration by subscribing to the sensor tree).
+MQTT_SPECS = {
+    "MQTT-ENUM": {"source": "attacker", "allow_anonymous": True,
+                  "ops": [{"fn": "connect", "note": "anonymous MQTT connect (no credentials)"},
+                          {"fn": "subscribe", "topic": "plant/#", "note": "subscribe to the whole plant tree (telemetry exfiltration)"}]},
+    "MQTT-CMD": {"source": "attacker", "allow_anonymous": True,
+                 "ops": [{"fn": "connect", "note": "anonymous MQTT connect"},
+                         {"fn": "publish", "topic": "plant/pump/cmd", "payload": "ON", "qos": 1, "note": "force the pump ON (unauthorized command)"},
+                         {"fn": "publish", "topic": "plant/valve/cmd", "payload": "CLOSE", "note": "shut the discharge valve"}]},
+    "MQTT-OUTAGE": {"source": "attacker", "allow_anonymous": True,
+                    "ops": [{"fn": "connect", "note": "anonymous MQTT connect"},
+                            {"fn": "publish", "topic": "plant/pump/cmd", "payload": "ON", "qos": 1, "note": "force pump ON"},
+                            {"fn": "publish", "topic": "plant/valve/cmd", "payload": "CLOSE", "qos": 1, "note": "shut valve - drive the tank to overflow"}]},
+}
+
+
+# Phase 3 (IIoT, OPC-UA): a server left on SecurityPolicy None with anonymous
+# access. The attack is an unauthenticated Read of the address space and a Write
+# to a command node.
+OPCUA_SPECS = {
+    "OPC-ENUM": {"source": "attacker", "require_auth": False,
+                 "ops": [{"fn": "read", "nodes": ["Pump/Run", "Valve/Open", "Tank/Level", "Pump/Speed", "Station/Name"],
+                          "note": "Read the address space over an unauthenticated (None) channel"}]},
+    "OPC-WRITE": {"source": "attacker", "require_auth": False,
+                  "ops": [{"fn": "read", "nodes": ["Pump/Run", "Tank/Level"], "note": "enumerate the command nodes"},
+                          {"fn": "write", "node": "Valve/Open", "type": "bool", "value": False, "note": "write the discharge valve shut (unauthorized)"},
+                          {"fn": "write", "node": "Pump/Speed", "type": "int", "value": 100, "note": "write pump speed to maximum"}]},
+    "OPC-OUTAGE": {"source": "attacker", "require_auth": False,
+                   "ops": [{"fn": "write", "node": "Pump/Run", "type": "bool", "value": True, "note": "force pump ON"},
+                           {"fn": "write", "node": "Valve/Open", "type": "bool", "value": False, "note": "shut valve - overflow"}]},
+}
+
+
+# Phase 3 (space segment, CCSDS): an unauthenticated telecommand uplink. The
+# attack is telecommand injection against the spacecraft bus.
+CCSDS_SPECS = {
+    "CCSDS-POLL": {"source": "attacker", "require_auth": False,
+                   "ops": [{"fn": "command", "apid": 100, "opcode": 0x00, "note": "telemetry request (enumerate bus state)"}]},
+    "CCSDS-SAFE": {"source": "attacker", "require_auth": False,
+                   "ops": [{"fn": "command", "apid": 100, "opcode": 0x02, "note": "EXIT_SAFE - leave the protective safe-mode hold"},
+                           {"fn": "command", "apid": 100, "opcode": 0x10, "note": "FIRE_THRUSTER outside a controlled slew"}]},
+    "CCSDS-OUTAGE": {"source": "attacker", "require_auth": False,
+                     "ops": [{"fn": "command", "apid": 100, "opcode": 0x02, "note": "leave safe mode"},
+                             {"fn": "command", "apid": 101, "opcode": 0x20, "note": "PAYLOAD_OFF - loss of mission"}]},
+}
+
+
+# Phase 3 (UAV, MAVLink): an unauthenticated control link. The attack is
+# command injection against the autopilot.
+MAVLINK_SPECS = {
+    "MAV-RECON": {"source": "attacker",
+                  "ops": [{"fn": "heartbeat", "note": "emit a HEARTBEAT and observe the link"},
+                          {"fn": "command", "command": 512, "params": [148, 0, 0, 0, 0, 0, 0], "note": "request autopilt version/capabilities"}]},
+    "MAV-DISARM": {"source": "attacker",
+                   "ops": [{"fn": "heartbeat", "note": "join the control link"},
+                           {"fn": "disarm", "note": "inject COMMAND_LONG ARM_DISARM (disarm) in flight - loss of airframe"}]},
+    "MAV-MODE": {"source": "attacker",
+                 "ops": [{"fn": "heartbeat", "note": "join the control link"},
+                         {"fn": "land", "note": "inject NAV_LAND to force the airframe down"}]},
 }
 
 
@@ -589,9 +705,128 @@ def _build_dnp3_module(mid, name, techniques, tactic, telemetry, detection):
     }
 
 
+def _build_mqtt_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = MQTT_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"broker_host": "host", "broker_port": "port", "topic": "string"},
+        "preconditions": ["Range READY", "MQTT broker simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated broker is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "mqtt",
+        "execution": {
+            "adapter": "mqtt-sim",
+            "allow_anonymous": spec.get("allow_anonymous", True),
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
+def _build_opcua_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = OPCUA_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"target_host": "host", "target_port": "port", "node_id": "string"},
+        "preconditions": ["Range READY", "OPC-UA server simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated OPC-UA server is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "opcua",
+        "execution": {
+            "adapter": "opcua-sim",
+            "require_auth": spec.get("require_auth", False),
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
+def _build_ccsds_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = CCSDS_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"uplink_host": "host", "uplink_port": "port", "apid": "int"},
+        "preconditions": ["Range READY", "Spacecraft-bus simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated spacecraft bus is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "ccsds",
+        "execution": {
+            "adapter": "ccsds-sim",
+            "require_auth": spec.get("require_auth", False),
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
+def _build_mavlink_module(mid, name, techniques, tactic, telemetry, detection):
+    spec = MAVLINK_SPECS[mid]
+    return {
+        "id": f"CR-ICS-{mid}",
+        "name": name,
+        "version": "1.0.0",
+        "technique_ids": techniques,
+        "tactic": tactic,
+        "platform": "ics",
+        "safety_class": "S1",
+        "approval": "OT security content reviewer",
+        "inputs": {"link_host": "host", "link_port": "port", "target_system": "int"},
+        "preconditions": ["Range READY", "MAVLink autopilot simulator target up"],
+        "timeout_seconds": 300,
+        "expected_telemetry": telemetry,
+        "cleanup": "None required; simulated autopilot/airframe is ephemeral and reset per run.",
+        "detection_notes": detection,
+        "live_protocol": "mavlink",
+        "execution": {
+            "adapter": "mavlink-sim",
+            "source": spec["source"],
+            "ops": spec["ops"],
+        },
+        "signed": True,
+    }
+
+
 def build_module(mid, name, techniques, tactic, telemetry, detection, narration):
     if mid in MODBUS_SPECS:
         return _build_modbus_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in MQTT_SPECS:
+        return _build_mqtt_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in OPCUA_SPECS:
+        return _build_opcua_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in CCSDS_SPECS:
+        return _build_ccsds_module(mid, name, techniques, tactic, telemetry, detection)
+    if mid in MAVLINK_SPECS:
+        return _build_mavlink_module(mid, name, techniques, tactic, telemetry, detection)
     if mid in DNP3_SPECS:
         return _build_dnp3_module(mid, name, techniques, tactic, telemetry, detection)
     if mid in IEC104_SPECS:
@@ -715,6 +950,79 @@ ICS_TOPOLOGIES = [
         ],
         "identities": ["operator@mfg.local", "safety-eng@mfg.local"],
         "resource_limits": {"total_cpu": 16, "total_ram_gb": 34},
+        "egress": "default-deny",
+    },
+    {
+        "id": "TOPO-ICS-IIOT",
+        "name": "Smart-infrastructure IIoT estate (MQTT / OPC-UA)",
+        "version": "1.0.0",
+        "description": "Reference IIoT range for a smart-infrastructure / building-automation site: field "
+                       "sensors and actuators publish and subscribe over an MQTT broker and an OPC-UA server "
+                       "that bridge to a SCADA/historian tier. Models the pervasive 'open broker / "
+                       "SecurityPolicy None' misconfiguration. Broker, OPC-UA server and devices are simulators.",
+        "vms": [
+            _vm("attacker", "red", "linux", "kali-hardened:1.0"),
+            _vm("iiot-gateway", "purdue-l3.5", "linux", "iiot-gateway-sim:1.0"),
+            _vm("mqtt-broker", "purdue-l2", "linux", "mqtt-broker-sim:1.0"),
+            _vm("opcua-server", "purdue-l2", "linux", "opcua-server-sim:1.0"),
+            _vm("historian", "purdue-l3", "linux", "historian:1.0", ram=6),
+            _vm("edge-plc", "purdue-l1", "linux", "plc-sim:1.0"),
+            _vm("sec-console", "security", "linux", "wazuh-suricata-zeek-ot:1.0", cpu=4, ram=8),
+        ],
+        "networks": [
+            {"name": "it-lan", "type": "isolated", "cidr": "10.43.4.0/24"},
+            {"name": "iiot-dmz", "type": "isolated", "cidr": "10.43.35.0/24"},
+            {"name": "iiot-cell", "type": "isolated", "cidr": "10.43.1.0/24"},
+            {"name": "mgmt", "type": "control-plane-only", "cidr": "10.99.0.0/24"},
+        ],
+        "identities": ["operator@site.local", "integrator@site.local", "svc-mqtt@site.local"],
+        "resource_limits": {"total_cpu": 16, "total_ram_gb": 34},
+        "egress": "default-deny",
+    },
+    {
+        "id": "TOPO-ICS-SPACE",
+        "name": "Satellite ground segment (CCSDS telecommand/telemetry)",
+        "version": "1.0.0",
+        "description": "Reference space-segment range: a mission operations centre and ground station uplink "
+                       "telecommands to a spacecraft bus over CCSDS Space Packets and receive telemetry. Models "
+                       "unauthenticated telecommand injection on the uplink. Spacecraft bus is a simulator.",
+        "vms": [
+            _vm("attacker", "red", "linux", "kali-hardened:1.0"),
+            _vm("moc", "ground", "linux", "mission-ops-sim:1.0", ram=6),
+            _vm("ground-station", "ground", "linux", "ground-station-sim:1.0"),
+            _vm("spacecraft-bus", "space", "linux", "spacecraft-bus-sim:1.0"),
+            _vm("sec-console", "security", "linux", "wazuh-suricata-zeek-ot:1.0", cpu=4, ram=8),
+        ],
+        "networks": [
+            {"name": "ground-lan", "type": "isolated", "cidr": "10.44.1.0/24"},
+            {"name": "uplink", "type": "isolated", "cidr": "10.44.9.0/24"},
+            {"name": "mgmt", "type": "control-plane-only", "cidr": "10.99.0.0/24"},
+        ],
+        "identities": ["operator@moc.local", "flight-dynamics@moc.local"],
+        "resource_limits": {"total_cpu": 14, "total_ram_gb": 30},
+        "egress": "default-deny",
+    },
+    {
+        "id": "TOPO-ICS-UAV",
+        "name": "Unmanned aerial vehicle control link (MAVLink)",
+        "version": "1.0.0",
+        "description": "Reference UAV range: a ground control station commands an autopilot/airframe over a "
+                       "MAVLink link. Models unauthenticated command injection on the control channel "
+                       "(arm/disarm, mode change, land). Autopilot and airframe are simulators.",
+        "vms": [
+            _vm("attacker", "red", "linux", "kali-hardened:1.0"),
+            _vm("gcs", "ground", "linux", "gcs-sim:1.0", ram=6),
+            _vm("mavlink-router", "ground", "linux", "mavlink-router-sim:1.0"),
+            _vm("autopilot", "airframe", "linux", "autopilot-sim:1.0"),
+            _vm("sec-console", "security", "linux", "wazuh-suricata-zeek-ot:1.0", cpu=4, ram=8),
+        ],
+        "networks": [
+            {"name": "gcs-lan", "type": "isolated", "cidr": "10.45.1.0/24"},
+            {"name": "control-link", "type": "isolated", "cidr": "10.45.9.0/24"},
+            {"name": "mgmt", "type": "control-plane-only", "cidr": "10.99.0.0/24"},
+        ],
+        "identities": ["pilot@gcs.local", "mission-planner@gcs.local"],
+        "resource_limits": {"total_cpu": 12, "total_ram_gb": 26},
         "egress": "default-deny",
     },
 ]
@@ -1042,6 +1350,74 @@ _S = [
       ("What is the signal of a malicious program download?",
        ["A controller program change outside a change window", "A login at 9am", "A backup job"], 0,
        "Out-of-window program/tasking changes (T0843/T0889) are the tell.")]),
+
+    ("IIOT-OPEN-BROKER", "Open MQTT broker: anonymous command injection (live MQTT)", "iiot", "beginner", "TOPO-ICS-IIOT",
+     ["MQTT-ENUM", "MQTT-CMD", "MQTT-OUTAGE"],
+     "Connect anonymously to the MQTT broker and command the pump station to overflow.",
+     "Detect the anonymous connection and the unauthorized command publish, and restore safe control.",
+     "The most common IIoT failure: an MQTT broker that accepts anonymous clients. This drill connects with no "
+     "credentials, subscribes to the whole plant tree (telemetry exfiltration), then PUBLISHes real commands to "
+     "the pump and valve topics - as genuine MQTT frames - driving the tank to overflow.",
+     ["An open MQTT broker lets anyone read all telemetry and command any actuator.",
+      "The detection is provenance + authentication: an anonymous client publishing to a command topic.",
+      "Broker hardening (auth, ACLs, TLS) removes the entire attack class."],
+     [("What makes an MQTT broker dangerous by default?",
+       ["It accepts anonymous connections and has no topic ACLs", "It uses TCP", "It publishes JSON"], 0,
+       "Anonymous access with no ACLs lets anyone subscribe to and command every topic."),
+      ("What is the clearest sign of an IIoT command-injection attack?",
+       ["A command PUBLISH to an actuator topic from an unauthorized client", "A sensor reading", "A keepalive PINGREQ"], 0,
+       "A command publish from a client that should never issue commands is the tell.")]),
+
+    ("IIOT-OPCUA-NONE", "OPC-UA SecurityPolicy None: unauthenticated write (live OPC-UA)", "iiot", "intermediate", "TOPO-ICS-IIOT",
+     ["OPC-ENUM", "OPC-WRITE", "OPC-OUTAGE"],
+     "Open an OPC-UA channel with no security and Write a command node to move the process.",
+     "Detect the None-policy channel and the unauthenticated Write to a command node.",
+     "OPC-UA is the convergence protocol of modern OT/IIoT, and its security is optional. This drill opens a real "
+     "OPC-UA binary channel on SecurityPolicy None, Reads the address space, then Writes command nodes - genuine "
+     "OPC-UA frames - to drive the tank to overflow.",
+     ["OPC-UA on SecurityPolicy None with anonymous access means no authentication at all.",
+      "A Write to a command node over such a channel is the sabotage primitive.",
+      "Requiring Sign&Encrypt and a user token removes the attack."],
+     [("What is the OPC-UA misconfiguration being exploited?",
+       ["SecurityPolicy None with anonymous access", "A long node id", "Reading the Server object"], 0,
+       "None policy + anonymous means the channel is unauthenticated and unencrypted."),
+      ("Which OPC-UA service actually moves the process?",
+       ["Write (to a command node)", "Browse", "Read"], 0,
+       "Write changes a node's value; a Write to a command node changes the plant.")]),
+
+    ("SPACE-TC-INJECT", "CCSDS telecommand injection on an open uplink (live CCSDS)", "space", "advanced", "TOPO-ICS-SPACE",
+     ["CCSDS-POLL", "CCSDS-SAFE", "CCSDS-OUTAGE"],
+     "Reach the uplink and inject CCSDS telecommands to leave safe mode and power off the payload.",
+     "Detect telecommands from an unauthorized ground station and the resulting loss of mission.",
+     "Spacecraft command links frequently authenticate the ground station network but not the telecommand packet. "
+     "This drill uplinks real CCSDS Space Packets - a telemetry request, EXIT_SAFE + FIRE_THRUSTER, then "
+     "PAYLOAD_OFF - moving real bus state to a loss of mission.",
+     ["CCSDS Space Packets carry no authentication of their own; the uplink is the trust boundary.",
+      "Leaving safe mode and firing a thruster via injected telecommand disturbs attitude.",
+      "Powering off the payload is a direct loss of mission."],
+     [("Why is telecommand injection feasible on many space links?",
+       ["The packet itself is unauthenticated; only the uplink is trusted", "CCSDS encrypts every packet", "The bus ignores commands"], 0,
+       "Without packet authentication, anyone who reaches the uplink can command the bus."),
+      ("What is the loss-of-mission telecommand in this drill?",
+       ["PAYLOAD_OFF", "a telemetry request", "ENTER_SAFE"], 0,
+       "Powering the payload off ends the mission even if the bus is otherwise healthy.")]),
+
+    ("UAV-MAVLINK-HIJACK", "MAVLink command injection: disarm in flight (live MAVLink)", "uav", "advanced", "TOPO-ICS-UAV",
+     ["MAV-RECON", "MAV-DISARM", "MAV-MODE"],
+     "Join the unauthenticated MAVLink link and inject a disarm/land to bring the airframe down.",
+     "Detect the rogue command source on the control link and the in-flight disarm.",
+     "Most drones fly an unauthenticated MAVLink link. This drill joins the link, enumerates the airframe, then "
+     "injects real MAVLink COMMAND_LONG frames - an in-flight disarm and a forced land - with correct X.25 "
+     "checksums, taking the airframe down.",
+     ["MAVLink links are usually unauthenticated: any station on the link can command the vehicle.",
+      "An injected disarm while airborne cuts the motors - immediate loss of the airframe.",
+      "Signing (MAVLink2 message signing) or a link-layer tunnel removes the injection."],
+     [("Why can a MAVLink link be hijacked?",
+       ["The link is unauthenticated - any station can inject valid commands", "The CRC is secret", "It uses UDP only"], 0,
+       "Without message signing, a valid-looking command from any station is obeyed."),
+      ("What is the most destructive injected command in flight?",
+       ["Disarm (ARM_DISARM with param1=0)", "Request capabilities", "Heartbeat"], 0,
+       "Disarming in flight cuts the motors and the airframe falls.")]),
 ]
 
 

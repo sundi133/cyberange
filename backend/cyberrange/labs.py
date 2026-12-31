@@ -166,7 +166,8 @@ def generate_labs() -> list[dict]:
 
 
 def lab_summary() -> dict:
-    """Counts by category, for docs and the CLI."""
+    """Counts by category, for docs and the CLI (the catalog-derived families).
+    The DFIR/malware labs (Phase 4) have their own dfir.dfir_summary()."""
     labs = generate_labs()
     by_cat: dict[str, int] = {}
     for lab in labs:

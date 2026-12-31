@@ -16,4 +16,6 @@ with a continuous physics loop, so an attacker's write stays and the process
 evolves off-normal in real time. It is off by default (CR_VPLC_ENABLED).
 """
 
-from . import dnp3, goose, iec104, mms, modbus, pcap, s7, vplc  # noqa: F401
+from . import (  # noqa: F401
+    ccsds, dnp3, goose, iec104, mavlink, mms, modbus, mqtt, opcua, pcap, s7, vplc,
+)

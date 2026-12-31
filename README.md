@@ -197,30 +197,51 @@ make help             # list all targets
 | FR-14 APIs | `server.py` - REST endpoints for lifecycle, catalog, evidence, scoring |
 | §8 Safety | unsigned/prohibited modules blocked; S2 gated to instructor/admin |
 
-Seeded content: **55 scenarios** (36 IT + a 19-drill **OT/SCADA pack**),
-**301 signed behavior modules**, **123 ATT&CK techniques** across both the
+Seeded content: **59 scenarios** (36 IT + a 23-drill **OT/SCADA pack**),
+**313 signed behavior modules**, **123 ATT&CK techniques** across both the
 Enterprise and **ATT&CK for ICS** matrices, **55 detection rules**, and
-**5 topology templates** (including 3 Purdue-model OT ranges) - far exceeding
+**8 topology templates** (including 6 Purdue-model OT ranges) - far exceeding
 the MVP scope in the spec (§10, which called for 7 scenarios and 24 modules).
 The OT/SCADA pack runs its protocol-expressible attacks as **live Modbus/TCP,
-DNP3, IEC‑104, IEC‑61850 (GOOSE + MMS) and S7comm** (real frames against a
-simulated PLC/outstation/IED with a process model — tank overflow; a
-DNP3/IEC‑104/MMS command or forged-GOOSE breaker trip → grid outage; an S7 PLC
-Stop → halted CPU — plus a Wireshark-openable pcap; `cyberrange/otsim/`, no Docker
-needed). For hands-on controller realism, an optional **virtual-PLC tier**
-(`CR_VPLC_ENABLED`, water/wastewater) gives each range a **persistent** soft PLC
-with a **continuous physics loop**: an attacker's Modbus write stays, the tank
-keeps evolving on its own, and the exercise **HMI readout** (`GET
-/api/ranges/{id}/process`) shows the level, pump/valve and alarms moving in real
-time — a range reset rolls it back. The pack and its phased gap plan are in
-[OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
+DNP3, IEC‑104, IEC‑61850 (GOOSE + MMS), S7comm, MQTT, OPC‑UA, CCSDS Space Packet
+and MAVLink** (real frames against a simulated PLC/outstation/IED/broker/
+spacecraft/airframe with a process model — tank overflow; a DNP3/IEC‑104/MMS
+command or forged-GOOSE breaker trip → grid outage; an S7 PLC Stop → halted CPU;
+an open-broker MQTT publish → IIoT pump override; a CCSDS telecommand → spacecraft
+safe-mode; a MAVLink disarm-in-flight → loss of airframe — plus a Wireshark-openable
+pcap; `cyberrange/otsim/`, no Docker needed). For hands-on controller realism, an
+optional **virtual-PLC tier** (`CR_VPLC_ENABLED`, water/wastewater) gives each
+range a **persistent** soft PLC with a **continuous physics loop**: an attacker's
+Modbus write stays, the tank keeps evolving on its own, and the exercise **HMI
+readout** (`GET /api/ranges/{id}/process`) shows the level, pump/valve and alarms
+moving in real time — a range reset rolls it back. The pack and its phased gap
+plan are in [OT_SCADA_ROADMAP.md](OT_SCADA_ROADMAP.md).
+
+**Operational picture & SOC stack.** Every running exercise has a live **2.5D
+battlefield** (`GET /api/exercises/{id}/battlefield`) — an SVG digital-twin of the
+range topology laid out by Purdue zone that animates attack propagation, SOC
+detections, SOAR containment and system impact in real time. A **SOC stack** panel
+surfaces **SOAR** auto-response playbooks with MTTR, **NDR** flow/anomaly analysis
+of the OT captures, and **IOC** hunting against the timeline. Self-contained,
+benign **DFIR & malware-analysis labs** (static/dynamic malware triage, reverse
+engineering, disk/memory/network/database/deepfake forensics) are browsable under
+**DFIR Labs** and playable for score in the Practice Arena. See
+[docs/GAP_CLOSURE_PLAN.md](docs/GAP_CLOSURE_PLAN.md).
 
 ## Roles & auth
 
-The dashboard uses **login + session tokens** (see [docs/ROLES.md](docs/ROLES.md)).
-Roles: `admin`, `instructor`, `red`, `blue`, `purple`, `solo`, `security_leader`.
-In production the login is replaced by SSO/OIDC (spec §6); the RBAC layer is
-unchanged. API calls send `Authorization: Bearer <token>`.
+The dashboard uses **login + session tokens** (see [docs/ROLES.md](docs/ROLES.md)),
+with optional **TOTP multi-factor authentication** (RFC 6238 + one-time backup
+codes, self-service from the **Security** menu) and **SAML 2.0 / OIDC SSO**.
+Roles: `admin`, `instructor`, `red`, `blue`, `purple`, **`yellow`** (builders),
+**`green`** (detection/automation), `solo`, `security_leader`. API calls send
+`Authorization: Bearer <token>`.
+
+A built-in **notification & communication** channel (bell in the top bar) lets
+instructors broadcast announcements, alerts and scenario updates to everyone, a
+role, a user or an exercise, and lets participants message the instructor team.
+The attack console can launch a named **APT campaign** (e.g. APT29, Sandworm) or
+a **randomized set of ATT&CK TTPs** drawn from the signed module catalog.
 
 `X-CR-Role`/`X-CR-User` header identity is a dev/testing shortcut and is **off
 by default** - start the server with `CR_DEV_AUTH=1` to enable it. Without it,

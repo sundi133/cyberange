@@ -29,8 +29,9 @@ _LOGIN_MAX_FAILS = int(os.environ.get("CR_LOGIN_MAX_FAILS", "5") or 5)
 _LOGIN_WINDOW_S = int(os.environ.get("CR_LOGIN_WINDOW_S", "300") or 300)
 _LOGIN_LOCKOUT_S = int(os.environ.get("CR_LOGIN_LOCKOUT_S", "900") or 900)
 
-from . import (auth, authoring, catalog, detection, execution, lifecycle,
-               oidc, provisioners, provisioning, rbac, saml, scoring, siem)
+from . import (apt, auth, authoring, battlefield, catalog, detection, execution,
+               lifecycle, mfa, ndr, oidc, provisioners, provisioning, qrsvg, rbac,
+               saml, scoring, siem)
 from .otsim import vplc
 
 _VPLC_ENABLED = os.environ.get("CR_VPLC_ENABLED", "").lower() in ("1", "true", "yes", "on")
@@ -109,6 +110,14 @@ class CyberRangeService:
                                          docker_ok=self._docker_ok)
         from .credentials import Credentials
         self.credentials = Credentials(self.db, self._audit)
+        from .notifications import Notifications
+        self.notifications = Notifications(self.db, self._audit)
+        # SOC-stack breadth (Phase 5): IOC store + SOAR playbook engine. NDR is a
+        # pure analysis over the timeline (cyberrange.ndr), exposed via a method.
+        from .ioc import Iocs
+        from .soar import Soar
+        self.iocs = Iocs(self.db, self._audit)
+        self.soar = Soar(self.db, self._audit)
         self._seed_admin()
 
     def _tier_network(self, range_id: str) -> str:
@@ -223,7 +232,7 @@ class CyberRangeService:
                 rec["until"] = now + _LOGIN_LOCKOUT_S
                 rec["fails"] = []
 
-    def login(self, username: str, password: str) -> dict:
+    def login(self, username: str, password: str, mfa_code: str = "") -> dict:
         self._check_login_rate(username)
         row = self.db.query_one("SELECT * FROM users WHERE username=?", (username,))
         # Generic error - never reveal whether the username exists.
@@ -231,9 +240,118 @@ class CyberRangeService:
                 or not auth.verify_password(password, row["pw_salt"], row["pw_hash"]):
             self._record_login_fail(username)
             raise ServiceError("invalid credentials", 401)
+        # Second factor, only after the password is confirmed (so the prompt
+        # never leaks that an unknown/wrong account has MFA).
+        if row["mfa_enabled"]:
+            if not mfa_code:
+                # Distinct, non-fatal signal the SPA uses to reveal the code field.
+                raise ServiceError("mfa_required", 401)
+            if not self._verify_mfa(row, mfa_code):
+                self._record_login_fail(username)
+                raise ServiceError("invalid authentication code", 401)
         with self._login_lock:  # successful login clears the throttle
             self._login_fails.pop(username, None)
         return self._issue_session(username, row["role"], row["display_name"])
+
+    # ---- Multi-factor authentication (TOTP + backup codes) ----------------
+    def _verify_mfa(self, row, code: str) -> bool:
+        """True if `code` is a valid TOTP or an unused backup code. A backup
+        code is consumed (single use) on success."""
+        secret = row["mfa_secret"]
+        if secret and mfa.verify_totp(secret, code):
+            return True
+        hashed = json.loads(row["mfa_backup"] or "[]")
+        salt = row["mfa_backup_salt"] or ""
+        if hashed and salt:
+            idx = mfa.match_backup_code(code, hashed, salt)
+            if idx >= 0:
+                hashed.pop(idx)
+                self.db.execute("UPDATE users SET mfa_backup=? WHERE username=?",
+                                (json.dumps(hashed), row["username"]))
+                return True
+        return False
+
+    def mfa_status(self, username: str) -> dict:
+        row = self.db.query_one(
+            "SELECT mfa_secret, mfa_enabled, mfa_backup FROM users WHERE username=?",
+            (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        remaining = len(json.loads(row["mfa_backup"] or "[]"))
+        return {"enabled": bool(row["mfa_enabled"]),
+                "pending": bool(row["mfa_secret"] and not row["mfa_enabled"]),
+                "backup_codes_remaining": remaining}
+
+    def mfa_setup(self, username: str) -> dict:
+        """Create (or rotate, while still disabled) a TOTP secret and return the
+        enrolment material. Does not enable MFA until a code is confirmed."""
+        row = self.db.query_one(
+            "SELECT role, mfa_enabled FROM users WHERE username=?", (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        if row["mfa_enabled"]:
+            raise ServiceError("MFA is already enabled; disable it first to rotate", 409)
+        secret = mfa.new_secret()
+        self.db.execute("UPDATE users SET mfa_secret=? WHERE username=?",
+                        (secret, username))
+        uri = mfa.provisioning_uri(secret, username)
+        self._audit(username, row["role"], "mfa:setup", username, "")
+        return {"secret": secret, "otpauth_uri": uri, "qr_svg": qrsvg.qr_svg(uri)}
+
+    def mfa_enable(self, username: str, code: str) -> dict:
+        row = self.db.query_one(
+            "SELECT role, mfa_secret, mfa_enabled FROM users WHERE username=?",
+            (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        if row["mfa_enabled"]:
+            raise ServiceError("MFA is already enabled", 409)
+        if not row["mfa_secret"]:
+            raise ServiceError("start MFA setup first", 409)
+        if not mfa.verify_totp(row["mfa_secret"], code):
+            raise ServiceError("invalid authentication code", 400)
+        codes = mfa.generate_backup_codes()
+        hashed, salt = mfa.hash_backup_codes(codes)
+        self.db.execute(
+            "UPDATE users SET mfa_enabled=1, mfa_backup=?, mfa_backup_salt=? "
+            "WHERE username=?", (json.dumps(hashed), salt, username))
+        self._audit(username, row["role"], "mfa:enable", username, "")
+        # Backup codes are returned once, in the clear, and never again.
+        return {"enabled": True, "backup_codes": codes}
+
+    def mfa_disable(self, username: str, code: str) -> dict:
+        row = self.db.query_one("SELECT * FROM users WHERE username=?", (username,))
+        if not row:
+            raise ServiceError(f"unknown user: {username}", 404)
+        if not row["mfa_enabled"]:
+            return {"enabled": False}
+        if not self._verify_mfa(row, code):
+            raise ServiceError("invalid authentication code", 400)
+        self.db.execute(
+            "UPDATE users SET mfa_enabled=0, mfa_secret=NULL, mfa_backup=NULL, "
+            "mfa_backup_salt=NULL WHERE username=?", (username,))
+        self._audit(username, row["role"], "mfa:disable", username, "")
+        return {"enabled": False}
+
+    # ---- Adversary (APT) profiles & randomized TTP (QR 2.2) ---------------
+    def apt_profiles(self) -> list[dict]:
+        return apt.list_profiles()
+
+    def apt_campaign_plan(self, actor_role: str, profile_id: str,
+                          runnable_only: bool = True) -> dict:
+        rbac.require(actor_role, "module:execute")
+        try:
+            return apt.campaign_plan(profile_id, runnable_only=runnable_only)
+        except ValueError as exc:
+            raise ServiceError(str(exc), 404)
+
+    def apt_randomize(self, actor_role: str, count: int = 3, *,
+                      tactic: str = "", matrix: str = "") -> dict:
+        rbac.require(actor_role, "module:execute")
+        try:
+            return {"modules": apt.randomized_ttp(count, tactic=tactic, matrix=matrix)}
+        except ValueError as exc:
+            raise ServiceError(str(exc), 400)
 
     def _issue_session(self, username: str, role: str, display_name: str,
                        *, event: str = "auth:login") -> dict:
@@ -923,7 +1041,31 @@ class CyberRangeService:
                          "evidence": hit["evidence"]},
             )
             recorded.append(hit)
+        # SOAR: fire the matching response playbook for any trigger not yet
+        # responded to, and surface each run on the timeline (Phase 5).
+        for run in self.soar.auto_respond(exercise_id, self._soar_triggers(exercise_id)):
+            self.record_event(
+                "soar-engine", "admin", exercise_id, source="soar-engine",
+                kind="soar-action", technique_id=run.get("technique_id"),
+                actor_name="soar-engine", payload=run["event"])
         return recorded
+
+    def _soar_triggers(self, exercise_id: str) -> list[dict]:
+        """Unified SOAR trigger list: rule-engine detections plus the adapters'
+        ground-truth detection-signal events (the reliable high-signal triggers
+        an OT attack always produces). Each has a stable string id for dedup."""
+        triggers = []
+        for d in self.list_detections(exercise_id):
+            triggers.append({"id": f"det:{d['id']}", "technique_id": d.get("technique_id"),
+                             "severity": d.get("severity") or "medium",
+                             "latency_s": d.get("latency_s") or 0.0})
+        for ev in self.timeline(exercise_id):
+            if ev.get("kind") != "detection-signal":
+                continue
+            p = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
+            triggers.append({"id": f"sig:{ev.get('id')}", "technique_id": ev.get("technique_id"),
+                             "severity": p.get("severity") or "medium", "latency_s": 0.0})
+        return triggers
 
     def ingest_siem_alert(self, actor: str, role: str, *, exercise_id: str,
                           rule_id: str, level: int, description: str,
@@ -954,6 +1096,76 @@ class CyberRangeService:
             "SELECT * FROM detections WHERE exercise_id=? ORDER BY id", (exercise_id,)
         )
         return [row_to_dict(r) for r in rows]
+
+    # ---- SOC stack: SOAR / NDR / IOC-DB (Phase 5) ------------------------
+    def soar_playbooks(self) -> list[dict]:
+        return self.soar.list_playbooks()
+
+    def soar_runs(self, exercise_id: str) -> dict:
+        self.get_exercise(exercise_id)
+        return {"runs": self.soar.runs(exercise_id), "summary": self.soar.summary(exercise_id)}
+
+    def run_soar_playbook(self, actor: str, role: str, exercise_id: str,
+                          playbook_id: str) -> dict:
+        self.get_exercise(exercise_id)
+        result = self.soar.run_playbook(actor, role, exercise_id, playbook_id,
+                                        self._soar_triggers(exercise_id))
+        for run in result["runs"]:
+            self.record_event(actor, role, exercise_id, source="soar-engine",
+                              kind="soar-action", technique_id=run.get("technique_id"),
+                              actor_name=actor, payload=run["event"])
+        return result
+
+    def ndr_summary(self, exercise_id: str) -> dict:
+        self.get_exercise(exercise_id)
+        events = self.timeline(exercise_id)
+        hits = self.iocs.match_timeline(events, exercise_id=exercise_id)
+        return ndr.analyze(events, ioc_hits=hits)
+
+    def ioc_list(self, *, exercise_id: str | None = None,
+                 ioc_type: str | None = None) -> list[dict]:
+        return self.iocs.list(exercise_id=exercise_id, ioc_type=ioc_type)
+
+    def ioc_add(self, actor: str, role: str, **kw) -> dict:
+        return self.iocs.add(actor, role, **kw)
+
+    def ioc_hunt(self, exercise_id: str) -> list[dict]:
+        self.get_exercise(exercise_id)
+        return self.iocs.match_timeline(self.timeline(exercise_id), exercise_id=exercise_id)
+
+    # ---- battlefield / digital-twin operational picture (Phase 2) --------
+    def battlefield(self, exercise_id: str) -> dict:
+        """Live 2.5D operational picture of the exercise: topology graph with
+        attack propagation, defensive actions and system impact overlaid."""
+        ex = self.get_exercise(exercise_id)
+        rng = self.get_range(ex["range_id"])
+        topology = catalog.get_topology(rng.get("topology_id")) or {}
+        events = self.timeline(exercise_id)
+        detections = self.list_detections(exercise_id)
+        soar_runs = self.soar.runs(exercise_id)
+        # Process impact: prefer a live vPLC snapshot, else the latest captured
+        # ot-process-state event's final snapshot (works without the vPLC tier).
+        process = None
+        live = self._vplc.snapshot(ex["range_id"])
+        if isinstance(live, dict):
+            process = live
+        else:
+            for ev in reversed(events):
+                if ev.get("kind") == "ot-process-state":
+                    p = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
+                    process = p.get("final") or p
+                    break
+        return battlefield.analyze(topology, events, detections,
+                                   soar_runs=soar_runs, process=process)
+
+    # ---- DFIR & malware-analysis labs (Phase 4) --------------------------
+    def dfir_labs(self) -> dict:
+        """The DFIR/malware lab catalogue (artefact + prompt, flags withheld).
+        Playable with scoring through the Practice Arena competition."""
+        from . import dfir
+        labs = [{k: v for k, v in lab.items() if k != "flag"}
+                for lab in dfir.generate_dfir_labs()]
+        return {"labs": labs, "summary": dfir.dfir_summary()}
 
     # ---- scoring (FR-09) -------------------------------------------------
     # Dimensions computed automatically from exercise data rather than entered
