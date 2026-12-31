@@ -184,6 +184,41 @@ def build_router(svc: CyberRangeService) -> Router:
     r.add("GET", "/api/exercises/{exid}/detections",
           lambda ctx: svc.list_detections(ctx["params"]["exid"]))
 
+    # ---- SOC stack: SOAR / NDR / IOC-DB (QR 2.3, Phase 5) ----
+    r.add("GET", "/api/soar/playbooks", lambda ctx: svc.soar_playbooks())
+    r.add("GET", "/api/exercises/{exid}/soar",
+          lambda ctx: svc.soar_runs(ctx["params"]["exid"]))
+
+    def run_soar(ctx):
+        return svc.run_soar_playbook(ctx["user"], ctx["role"], ctx["params"]["exid"],
+                                     ctx["body"].get("playbook_id", ""))
+    r.add("POST", "/api/exercises/{exid}/soar/run", run_soar)
+
+    r.add("GET", "/api/exercises/{exid}/ndr",
+          lambda ctx: svc.ndr_summary(ctx["params"]["exid"]))
+    r.add("GET", "/api/exercises/{exid}/ioc-hunt",
+          lambda ctx: svc.ioc_hunt(ctx["params"]["exid"]))
+
+    r.add("GET", "/api/iocs",
+          lambda ctx: svc.ioc_list(exercise_id=_first(ctx["query"], "exercise"),
+                                    ioc_type=_first(ctx["query"], "type")))
+
+    def add_ioc(ctx):
+        b = ctx["body"]
+        return svc.ioc_add(ctx["user"], ctx["role"], ioc_type=b.get("ioc_type", ""),
+                           value=b.get("value", ""), severity=b.get("severity", "medium"),
+                           technique_id=b.get("technique_id"),
+                           exercise_id=b.get("exercise_id"), tags=b.get("tags"),
+                           description=b.get("description", ""))
+    r.add("POST", "/api/iocs", add_ioc)
+
+    # ---- DFIR & malware-analysis labs (QR 5, Phase 4) ----
+    r.add("GET", "/api/dfir-labs", lambda ctx: svc.dfir_labs())
+
+    # ---- battlefield / digital-twin operational picture (QR 11, Phase 2) ----
+    r.add("GET", "/api/exercises/{exid}/battlefield",
+          lambda ctx: svc.battlefield(ctx["params"]["exid"]))
+
     def score(ctx):
         b = ctx["body"]
         return svc.score_exercise(ctx["user"], ctx["role"], ctx["params"]["exid"],

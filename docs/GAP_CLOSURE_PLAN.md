@@ -74,9 +74,16 @@ TTP* button beside the existing technique picker.
 
 ---
 
-## Phase 2 — Battlefield view & digital twin — QR §11  🔴
+## Phase 2 — Battlefield view & digital twin — QR §11  🔴→🟢 (shipped)
 **Gap.** No 3D battlefield visualization, no digital-twin modelling, no
 cyber-physical 3D. This is the single largest missing area.
+**Shipped.** `battlefield.py` aggregates the range topology + timeline +
+detections + SOAR runs + OT process snapshot into a node/link graph laid out by
+Purdue (and mission) zone; `GET /api/exercises/{id}/battlefield` serves it. The
+exercise screen renders a live **2.5D SVG board** (vanilla JS, no deps) that
+polls every 3 s and draws attack propagation down the kill chain (animated red),
+SOC detections, SOAR containment (green), and system impact (controllers going
+degraded/offline) — with a per-zone layout, status-coloured nodes and a legend.
 **Approach (feasible, honest about "3D").** A live **2.5D operational picture**:
 an SVG/Canvas board in vanilla JS that renders the range **topology as nodes and
 links** (data centre, enterprise, OT, telecom, C2 segments from the topology
@@ -93,19 +100,29 @@ and a build step, which breaks the no-build / air-gap model. The 2.5D picture
 delivers the decision-relevant content (propagation, impact, defence) with zero
 new dependencies.
 
-## Phase 3 — OT protocol breadth — QR §6.2  🟡
+## Phase 3 — OT protocol breadth — QR §6.2  🟡→🟢 (shipped)
 **Gap.** Live Modbus & DNP3 match the named list; OPC, MQTT, CCSDS, Space-packet,
 MavLink do not (the platform also ships IEC-104/61850/S7 as bonus).
-**Approach.** Add engines in the existing `otsim/` pattern (stdlib sockets, real
-frames, pcap, detection mapping): **MQTT** (TCP broker + CONNECT/PUBLISH/
-SUBSCRIBE, unauth publish / topic hijack), **OPC-UA** (binary transport, a
-minimal secure-channel + read/write of nodes), then the space/UAV set
-(**CCSDS Space Packet**, **MavLink** — command injection against a simulated
-GCS/airframe). Each is one module + scenario + tests, same as the six already
-shipped.
+**Shipped.** Four new stdlib engines in `otsim/` (real wire frames, pcap,
+detection mapping), each with an execution adapter, modules, a scenario and
+tests: **MQTT 3.1.1** (`mqtt.py` — broker + client + IIoT gateway; open-broker
+publish / topic hijack → pump/valve override), **OPC-UA binary** (`opcua.py` —
+HEL/ACK + OpenSecureChannel + Read/Write; SecurityPolicy=None is the vuln),
+**CCSDS Space Packet** (`ccsds.py` — telecommand injection on an unauthenticated
+uplink → safe-mode / payload-off), **MAVLink v1** (`mavlink.py` — command
+injection → disarm-in-flight = loss of airframe). 12 modules + 4 scenarios +
+3 new topologies (IIoT / space / UAV).
 
-## Phase 4 — DFIR & malware-analysis labs — QR §5  🔴
+## Phase 4 — DFIR & malware-analysis labs — QR §5  🔴→🟢 (shipped)
 **Gap.** No malware sandbox; no disk/memory/network/cloud/deepfake forensics.
+**Shipped.** `dfir.py` generates 16 self-contained, deterministically gradeable
+labs that fold into the standing Practice Arena competition (so scoring/progress
+already work), and are browsable (flags withheld) in a new **DFIR Labs** tab via
+`GET /api/dfir-labs`. Malware analysis: strings/C2 decode, SHA-256 hashing, PE
+header triage, behavioural sandbox-report attribution, ROT13 & single-byte-XOR
+crack-mes. Forensics: $MFT deleted-file & ADS recovery, memory injection/process
+anomaly, OT-capture triage, SQLi query-log, deepfake metadata. Every artefact is
+synthetic and benign; nothing executes.
 **Approach.** Gradeable, self-contained lab tracks (reusing the labs/competition
 engine so progress and scoring already work):
 - **Malware analysis** — static (strings/hashes/PE-ELF header triage on benign
@@ -118,14 +135,18 @@ engine so progress and scoring already work):
 All artefacts are synthetic and benign; nothing executes live malware (the
 platform's safety contract forbids it).
 
-## Phase 5 — SOC-stack breadth — QR §2.3  🟡
+## Phase 5 — SOC-stack breadth — QR §2.3  🟡→🟢 (shipped)
 **Gap.** SIEM ships (Wazuh); SOAR, NDR, dedicated IOC-DB/MISP, EDR/XDR labelling
 are partial.
-**Approach.** **SOAR** = a playbook engine that fires response actions on
-detection events (contain host / disable account / notify) and scores MTTR.
-**NDR** = surface the OT pcaps + a Zeek/Suricata sensor (telemetry contract
-already defined). **IOC-DB** = a first-class indicator store the IOC-hunt labs
-and detections read from. These are adapters onto existing feeds, not a rebuild.
+**Shipped.** **SOAR** (`soar.py`) = a playbook engine that auto-fires response
+actions (isolate host / restore setpoint / block IOC / notify) off detection
+events and ground-truth detection-signals, dedups per trigger, and scores **MTTR**
+(latency + orchestration). **NDR** (`ndr.py`) = a Zeek/Suricata-style analyzer
+that builds flows / captures / anomalies from the OT pcaps the engines produce.
+**IOC-DB** (`ioc.py`) = a first-class indicator store (seeded + user-added,
+`soar:respond` gated) that the IOC-hunt and detections read from. Wired into
+`run_detections` and surfaced live in the exercise **SOC stack** panel plus
+`/api/.../soar`, `/ndr`, `/ioc-hunt`, `/api/iocs`.
 
 ---
 
@@ -148,11 +169,11 @@ should be scoped in the BoM, not promised as software features.
 
 | Phase | Scope | QR clauses | Status |
 |-------|-------|-----------|--------|
-| **1** | MFA, notifications, Yellow/Green, APT picker | §14.1, §14.6/§13, §4.2, §2.2 | **This iteration** |
-| 2 | Battlefield / digital-twin 2.5D picture | §11 | Planned |
-| 3 | OT protocols (MQTT, OPC-UA, CCSDS, MavLink) | §6.2 | Planned |
-| 4 | DFIR & malware labs | §5 | Planned |
-| 5 | SOAR / NDR / IOC-DB | §2.3 | Planned |
+| **1** | MFA, notifications, Yellow/Green, APT picker | §14.1, §14.6/§13, §4.2, §2.2 | ✅ Shipped |
+| **2** | Battlefield / digital-twin 2.5D picture | §11 | ✅ Shipped |
+| **3** | OT protocols (MQTT, OPC-UA, CCSDS, MavLink) | §6.2 | ✅ Shipped |
+| **4** | DFIR & malware labs | §5 | ✅ Shipped |
+| **5** | SOAR / NDR / IOC-DB | §2.3 | ✅ Shipped |
 | ⚙️ | WAF/LB/VPN, autoscale, VM console | §1.3/1.4/12/14.3 | Deployment architecture |
 
 Everything in Phases 1–5 holds to the stdlib / no-build / air-gap bar, so each

@@ -205,19 +205,19 @@
    ]
   },
   "T0827": {
-   "tactic": "Impact",
+   "tactic": "Impair Process Control",
    "matrix": "ics",
    "nist_csf": [
-    "RS.MI",
-    "RC.RP",
-    "PR.DS"
+    "PR.DS",
+    "DE.AE",
+    "RS.MI"
    ],
    "nice": [
-    "Control Systems Security Analyst",
-    "Cyber Defense Incident Responder"
+    "Control Systems Security Analyst"
    ],
    "cis": [
-    "CIS 11 Data Recovery"
+    "CIS 4 Secure Configuration",
+    "CIS 13 Network Monitoring & Defense"
    ],
    "cae": [
     "Industrial Control Systems Security"

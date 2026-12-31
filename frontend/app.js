@@ -2,6 +2,8 @@
 
 const state = { view: "catalog", exercise: null, range: null, competition: null };
 let hmiTimer = null;  // poll handle for the OT process (HMI) readout
+let bfTimer = null;   // poll handle for the battlefield operational picture
+let socTimer = null;  // poll handle for the SOC stack (SOAR/NDR/IOC)
 let notifTimer = null;  // poll handle for the notification unread badge
 const session = { token: null, username: null, role: null, display: null, permissions: [] };
 
@@ -470,8 +472,13 @@ async function startExercise(rid) {
 }
 
 // ---------------- Exercise view ----------------
+function _clearExerciseTimers() {
+  for (const t of [hmiTimer, bfTimer, socTimer]) if (t) clearInterval(t);
+  hmiTimer = bfTimer = socTimer = null;
+}
+
 async function viewExercise() {
-  if (hmiTimer) { clearInterval(hmiTimer); hmiTimer = null; }
+  _clearExerciseTimers();
   const m = $main();
   const exercises = await api("GET", "/exercises");
   if (!exercises.length) {
@@ -560,6 +567,15 @@ async function viewExercise() {
       <div id="score-panel"></div>
     </div>`);
 
+  // Defensive roles get the response/NDR/IOC stack (Phase 5) in their column.
+  const canSoc = can("soar:respond") || can("scoring:read");
+  if (canSoc) panels.push(`
+    <div class="panel">
+      <div class="phead">SOC stack <span class="tag tech">SOAR · NDR · IOC</span></div>
+      <div class="phelp">Automated response, network-detection &amp; response, and indicator hunting - computed live from this exercise's timeline.</div>
+      <div id="soc-stack"><div class="faint" style="font-size:12px">Loading…</div></div>
+    </div>`);
+
   const canEnd = can("range:lifecycle");
   m.innerHTML = `
     <div class="toolbar">
@@ -567,6 +583,7 @@ async function viewExercise() {
       <button class="ghost" id="btn-report">📄 Report</button>
       ${canEnd ? '<button class="ghost" id="btn-end">■ End exercise</button>' : ""}
     </div>
+    <div id="battlefield-wrap"></div>
     <div class="split">
       <div>
         <div class="panel" id="ex-meta"></div>
@@ -595,6 +612,8 @@ async function viewExercise() {
 
   const scenario = await loadExerciseMeta();
   await initHmi();
+  await initBattlefield();
+  if (canSoc) await initSocStack();
   if (can("module:execute")) { await loadModuleSelect(scenario); await initAptPanel(); }
   if (can("scoring:read")) await buildScorePanel();
   if (isBlue) { await initSocConsole(); } else { await loadTimeline(); }
@@ -1017,6 +1036,191 @@ function renderHmi(box, p) {
         ${Number.isFinite(Number(p.uptime_s)) ? `<span class="faint mono" style="font-size:11px;margin-left:auto">up ${Number(p.uptime_s)}s</span>` : ""}
       </div>
     </div>`;
+}
+
+// ---------------- Battlefield / digital-twin operational picture ----------
+// A live 2.5D board of the range topology, laid out by Purdue (and mission)
+// zone, with the real exercise feeds overlaid: attack propagation down the
+// kill chain, defensive containment, and system impact. Polls the aggregated
+// snapshot and redraws. Renders nothing for an exercise with no topology.
+const BF_STATUS = {
+  adversary:  { fill: "#b91c1c", stroke: "#ef4444", text: "#fff", label: "adversary" },
+  contained:  { fill: "#334155", stroke: "#16a34a", text: "#e2e8f0", label: "contained" },
+  compromised:{ fill: "#dc2626", stroke: "#f87171", text: "#fff", label: "compromised" },
+  recon:      { fill: "#b45309", stroke: "#f59e0b", text: "#fff", label: "recon" },
+  degraded:   { fill: "#a16207", stroke: "#eab308", text: "#fff", label: "degraded" },
+  offline:    { fill: "#111827", stroke: "#ef4444", text: "#fca5a5", label: "offline" },
+  defending:  { fill: "#1d4ed8", stroke: "#60a5fa", text: "#fff", label: "defending" },
+  nominal:    { fill: "#1e293b", stroke: "#475569", text: "#cbd5e1", label: "nominal" },
+};
+const BF_ROLE_ICON = {
+  adversary: "☠", controller: "⚙", hmi: "🖥", ops: "🗄", sensor: "🛡", host: "▢",
+};
+
+async function initBattlefield() {
+  const wrap = document.getElementById("battlefield-wrap");
+  if (!wrap || !state.exercise) return;
+  async function tick() {
+    let bf;
+    try { bf = await api("GET", `/exercises/${state.exercise}/battlefield`); }
+    catch { return; }
+    if (!bf || !bf.nodes || !bf.nodes.length) {
+      wrap.innerHTML = "";
+      if (bfTimer) { clearInterval(bfTimer); bfTimer = null; }
+      return;
+    }
+    renderBattlefield(wrap, bf);
+  }
+  await tick();
+  if (!bfTimer) bfTimer = setInterval(tick, 3000);
+}
+
+function renderBattlefield(wrap, bf) {
+  const W = 960, PAD = 16, bandH = 92, labelW = 132;
+  const bands = bf.zones || [];
+  const H = Math.max(bandH, bands.length * bandH) + PAD * 2;
+  const zoneY = {};
+  bands.forEach((z, i) => { zoneY[z.zone] = PAD + i * bandH + bandH / 2; });
+
+  // Position nodes within their band.
+  const pos = {};
+  const byZone = {};
+  bf.nodes.forEach((n) => { (byZone[n.zone] = byZone[n.zone] || []).push(n); });
+  Object.entries(byZone).forEach(([zone, ns]) => {
+    const y = zoneY[zone] != null ? zoneY[zone] : H / 2;
+    const usable = W - labelW - PAD * 2;
+    ns.forEach((n, i) => {
+      const step = usable / (ns.length + 1);
+      pos[n.id] = { x: labelW + PAD + step * (i + 1), y };
+    });
+  });
+
+  const linkSvg = (bf.links || []).map((l) => {
+    const a = pos[l.source], b = pos[l.target];
+    if (!a || !b) return "";
+    const cls = `bf-link bf-${l.state}`;
+    return `<line class="${cls}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" />`;
+  }).join("");
+
+  const nodeSvg = bf.nodes.map((n) => {
+    const p = pos[n.id]; if (!p) return "";
+    const s = BF_STATUS[n.status] || BF_STATUS.nominal;
+    const w = 118, h = 42, x = p.x - w / 2, y = p.y - h / 2;
+    const icon = BF_ROLE_ICON[n.role] || "▢";
+    const pulse = (n.status === "compromised" || n.status === "offline" || n.status === "adversary");
+    return `<g class="bf-node${pulse ? " bf-pulse" : ""}">
+      <rect x="${x + 4}" y="${y + 5}" width="${w}" height="${h}" rx="7" fill="#000" opacity="0.18" />
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${s.fill}" stroke="${s.stroke}" stroke-width="1.5" />
+      <text x="${x + 11}" y="${y + 26}" font-size="16" fill="${s.text}">${icon}</text>
+      <text x="${x + 30}" y="${y + 18}" font-size="12" font-weight="600" fill="${s.text}">${esc(n.name).slice(0, 13)}</text>
+      <text x="${x + 30}" y="${y + 33}" font-size="9.5" fill="${s.text}" opacity="0.85">${esc(s.label)}${n.detail ? " · " + esc(n.detail).slice(0, 16) : ""}</text>
+    </g>`;
+  }).join("");
+
+  const bandSvg = bands.map((z) => {
+    const y = zoneY[z.zone] - bandH / 2;
+    return `<g>
+      <rect x="${PAD}" y="${y + 6}" width="${W - PAD * 2}" height="${bandH - 12}" rx="8"
+            fill="var(--panel-2,#0f172a)" opacity="0.5" />
+      <text x="${PAD + 12}" y="${zoneY[z.zone] + 4}" font-size="11" font-weight="600"
+            fill="var(--faint,#94a3b8)">${esc(z.label)}</text>
+    </g>`;
+  }).join("");
+
+  const sm = bf.summary || {};
+  const badge = (txt, kind) => `<span class="tag ${kind}">${txt}</span>`;
+  const summary = [
+    sm.techniques && sm.techniques.length ? badge(`${sm.techniques.length} technique(s)`, "tech") : "",
+    sm.detections ? badge(`${sm.detections} detection(s)`, "s0") : "",
+    sm.contained ? badge("SOAR contained", "s0") : "",
+    sm.impact ? `<span class="tag" style="background:#dc2626;color:#fff">⚠ system impact</span>`
+      : sm.degraded ? `<span class="tag" style="background:#a16207;color:#fff">degraded</span>` : "",
+  ].filter(Boolean).join(" ");
+
+  wrap.innerHTML = `
+    <div class="panel bf-panel">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <div class="phead">🗺 Battlefield — digital twin
+          <span class="tag mode">${esc(bf.topology_name || "topology")}</span></div>
+        <div class="row" style="gap:6px">${summary}</div>
+      </div>
+      <div class="phelp">Live operational picture: the modelled estate by Purdue zone, with attack
+        propagation (red, animated), SOC detections, SOAR containment (green), and system impact overlaid.</div>
+      <div class="bf-board">
+        <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"
+             aria-label="Battlefield topology">
+          ${bandSvg}${linkSvg}${nodeSvg}
+        </svg>
+      </div>
+      <div class="legend bf-legend">
+        <span><i class="bf-sw" style="background:#dc2626"></i> compromised</span>
+        <span><i class="bf-sw" style="background:#a16207"></i> degraded</span>
+        <span><i class="bf-sw" style="background:#111827;border-color:#ef4444"></i> offline</span>
+        <span><i class="bf-sw" style="background:#1d4ed8"></i> defending</span>
+        <span><i class="bf-sw" style="background:#334155;border-color:#16a34a"></i> contained</span>
+        <span><span class="bf-line-key"></span> attack path</span>
+      </div>
+    </div>`;
+}
+
+// ---------------- SOC stack: SOAR + NDR + IOC hunt (Phase 5) --------------
+async function initSocStack() {
+  const box = document.getElementById("soc-stack");
+  if (!box || !state.exercise) return;
+  async function tick() {
+    let soar, ndr, hunt;
+    try {
+      [soar, ndr, hunt] = await Promise.all([
+        api("GET", `/exercises/${state.exercise}/soar`),
+        api("GET", `/exercises/${state.exercise}/ndr`),
+        api("GET", `/exercises/${state.exercise}/ioc-hunt`),
+      ]);
+    } catch { return; }
+    renderSocStack(box, soar, ndr, hunt);
+  }
+  await tick();
+  if (!socTimer) socTimer = setInterval(tick, 4000);
+}
+
+function renderSocStack(box, soar, ndr, hunt) {
+  const runs = (soar && soar.runs) || [];
+  const sm = (soar && soar.summary) || {};
+  const nt = (ndr && ndr.totals) || {};
+  const anomalies = (ndr && ndr.anomalies) || [];
+  const hits = hunt || [];
+
+  const soarHtml = runs.length ? `
+    <table class="mini"><thead><tr><th>Playbook</th><th>Sev</th><th>MTTR</th><th>Actions</th></tr></thead>
+    <tbody>${runs.slice(0, 6).map((r) => `<tr>
+      <td class="mono">${esc(r.playbook_id || "")}</td>
+      <td><span class="tag ${r.severity === "high" || r.severity === "critical" ? "" : "s0"}">${esc(r.severity || "")}</span></td>
+      <td class="mono">${r.mttr_s != null ? r.mttr_s + "s" : "—"}</td>
+      <td class="faint" style="font-size:11px">${esc((r.actions || []).map((a) => typeof a === "string" ? a : (a.label || a.type || "")).join(", ")).slice(0, 48)}</td>
+    </tr>`).join("")}</tbody></table>
+    <div class="faint" style="font-size:11px;margin-top:4px">${runs.length} run(s)${sm.mttr_avg_s != null ? ` · mean MTTR ${sm.mttr_avg_s}s` : ""}${sm.mttr_best_s != null ? ` · best ${sm.mttr_best_s}s` : ""}</div>`
+    : `<div class="faint" style="font-size:12px">No automated responses fired yet.</div>`;
+
+  const ndrHtml = `
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:4px 0">
+      <span class="tag">${nt.protocols || 0} protocols</span>
+      <span class="tag">${nt.operations || 0} ops</span>
+      <span class="tag">${nt.writes || 0} writes</span>
+      <span class="tag">${nt.captures || 0} captures</span>
+      <span class="tag ${anomalies.length ? "" : "s0"}">${anomalies.length} anomaly(ies)</span>
+    </div>
+    ${anomalies.length ? `<ul class="mini-list">${anomalies.slice(0, 4).map((a) =>
+      `<li><span class="tag" style="background:${a.severity === "high" ? "#dc2626" : "#a16207"};color:#fff">${esc(a.severity || "")}</span> <span class="mono">${esc(a.protocol || "")}</span> ${esc(a.signal || a.technique_id || "")}</li>`).join("")}</ul>` : ""}`;
+
+  const iocHtml = hits.length ? `<ul class="mini-list">${hits.slice(0, 5).map((h) =>
+      `<li><span class="mono">${esc(h.ioc ? h.ioc.value : "")}</span>
+        <span class="faint">×${h.event_count || 1}</span>
+        ${h.ioc && h.ioc.severity ? `<span class="tag ${h.ioc.severity === "high" || h.ioc.severity === "critical" ? "" : "s0"}">${esc(h.ioc.severity)}</span>` : ""}</li>`).join("")}</ul>`
+    : `<div class="faint" style="font-size:12px">No known indicators matched the timeline.</div>`;
+
+  box.innerHTML = `
+    <div class="soc-sub"><div class="soc-sub-h">⚡ SOAR auto-response</div>${soarHtml}</div>
+    <div class="soc-sub"><div class="soc-sub-h">📡 NDR</div>${ndrHtml}</div>
+    <div class="soc-sub"><div class="soc-sub-h">🔎 IOC hunt</div>${iocHtml}</div>`;
 }
 
 async function loadModuleSelect(scenario) {
@@ -1958,6 +2162,49 @@ async function renderChallengeForm(cid, scoring) {
 // ---------------- Skills & certificates ----------------
 const skillsState = { target: null };
 
+// ---------------- DFIR & malware-analysis labs (Phase 4) ----------------
+const DFIR_CAT_LABEL = { "malware-analysis": "🧬 Malware analysis", forensics: "🔬 Forensics" };
+async function viewLabs() {
+  const m = $main();
+  let data;
+  try { data = await api("GET", "/dfir-labs"); }
+  catch (e) { m.innerHTML = emptyState("⚠", "Could not load labs", esc(e.message)); return; }
+  const labs = (data && data.labs) || [];
+  const s = (data && data.summary) || {};
+  const groups = {};
+  labs.forEach((l) => { (groups[l.category] = groups[l.category] || []).push(l); });
+
+  const diffTag = (d) => `<span class="tag ${d === "easy" ? "s0" : ""}">${esc(d)}</span>`;
+  const card = (l) => `
+    <div class="dfir-card">
+      <h4>${esc(l.title)}</h4>
+      <div class="phelp" style="margin:0">${esc(l.prompt).replace(/```([\s\S]*?)```/g,
+        (_, body) => `</div><pre class="artefact">${body.trim().replace(/^(json|text|sh)\n/, "")}</pre><div class="phelp" style="margin:6px 0 0">`)
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, '<span class="mono">$1</span>')}</div>
+      <div class="dfir-meta">
+        ${diffTag(l.difficulty)}
+        <span class="tag">${l.points} pts</span>
+        ${l.technique_id ? `<span class="tag tech">${esc(l.technique_id)}</span>` : ""}
+        ${l.hint ? `<span class="faint" style="font-size:11px">💡 ${esc(l.hint)}</span>` : ""}
+      </div>
+    </div>`;
+
+  m.innerHTML = `
+    <div class="panel" style="margin-bottom:14px">
+      <div class="phead">Digital forensics &amp; malware-analysis labs
+        <span class="tag mode">${s.total || labs.length} labs</span></div>
+      <div class="phelp">Every lab is self-contained and benign — synthetic artefacts only, nothing executes.
+      Study the artefact, work the answer, then submit it for score in the
+      <strong>Practice Arena</strong> (Compete). Covers static &amp; dynamic malware triage, reverse
+      engineering, and disk / memory / network / database / multimedia forensics.</div>
+    </div>
+    ${Object.entries(groups).map(([cat, ls]) => `
+      <h3 style="margin:16px 0 8px">${DFIR_CAT_LABEL[cat] || esc(cat)}
+        <span class="faint" style="font-size:13px;font-weight:400">${ls.length}</span></h3>
+      <div class="dfir-grid">${ls.map(card).join("")}</div>`).join("")}`;
+}
+
 async function viewSkills() {
   const target = skillsState.target || session.username;
   const canManage = can("cohort:manage");
@@ -2046,6 +2293,7 @@ const VIEWS = {
   catalog: viewCatalog, ranges: viewRanges, exercise: viewExercise,
   reference: viewReference, audit: viewAudit, admin: viewAdmin,
   classes: viewClasses, compete: viewCompete, skills: viewSkills,
+  labs: viewLabs,
 };
 
 /* Kept short: the page title already names the section, so this line says what
@@ -2054,6 +2302,7 @@ const VIEW_HELP = {
   classes: "Create a class, enrol students, assign lessons, and track progress in the gradebook.",
   compete: "Scheduled CTF and team competitions. Join a team, submit flags, and climb the live leaderboard.",
   skills: "Your demonstrated ATT&amp;CK skills and framework coverage, and the certificates earned from them.",
+  labs: "Self-contained digital-forensics &amp; malware-analysis labs. Study the artefact, then play for score in the Practice Arena under Compete.",
   catalog: "Browse what the lab can run. Launch a scenario to create an isolated range.",
   ranges: "Prepare a range through its lifecycle, then start the exercise. Every range is isolated, with no internet access.",
   exercise: "The live lab. Your panels follow your role: red launches attacks, blue hunts the logs they leave behind.",
@@ -2065,10 +2314,11 @@ const VIEW_HELP = {
 const VIEW_TITLES = {
   classes: "Classes", catalog: "Catalog", ranges: "Ranges", exercise: "Exercise",
   reference: "Reference", audit: "Audit", admin: "Admin", compete: "Compete", skills: "Skills",
+  labs: "DFIR Labs",
 };
 
 function switchView(name) {
-  if (hmiTimer) { clearInterval(hmiTimer); hmiTimer = null; }
+  _clearExerciseTimers();
   state.view = name;
   document.querySelectorAll(".tab").forEach((t) =>
     t.classList.toggle("active", t.dataset.view === name));

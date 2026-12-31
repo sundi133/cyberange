@@ -30,11 +30,15 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from .otsim import ccsds as _ccsds
 from .otsim import dnp3 as _dnp3
 from .otsim import goose as _goose
 from .otsim import iec104 as _iec104
+from .otsim import mavlink as _mavlink
 from .otsim import mms as _mms
 from .otsim import modbus as _modbus
+from .otsim import mqtt as _mqtt
+from .otsim import opcua as _opcua
 from .otsim import pcap as _pcap
 from .otsim import s7 as _s7
 
@@ -1005,6 +1009,360 @@ class S7SimAdapter:
         )
 
 
+class MqttSimAdapter:
+    """Run an OT/IIoT module as a REAL MQTT 3.1.1 exchange against a simulated,
+    misconfigured broker. The broker allows anonymous connections (the field
+    reality); the module connects, enumerates by subscribing, and PUBLISHes a
+    command to an actuator topic. A command publish from a non-authorized client
+    moves the pump-station process; every frame is captured as an MQTT pcap."""
+
+    real = True
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("scada", "operator", "gateway", "historian")
+        allow_anon = bool(spec.get("allow_anonymous", True))
+        accounts = spec.get("accounts") or {}
+        gw = _mqtt.IIoTGateway()
+        broker = _mqtt.MqttBroker(allow_anonymous=allow_anon, accounts=accounts,
+                                  on_publish=gw.on_publish)
+        host, port = broker.start()
+        baseline = gw.snapshot()
+        records, frames, op_log = [], [], []
+        did_command = did_anon_connect = did_subscribe = False
+        try:
+            client = _mqtt.MqttClient(host, port, client_id=spec.get("client_id", "cr-mqtt"))
+            with client:
+                for op in ops:
+                    fn = op.get("fn")
+                    if fn == "connect":
+                        u, pw = op.get("username"), op.get("password")
+                        val, rq, rs = client.connect(username=u, password=pw)
+                        if u is None and val.get("accepted"):
+                            did_anon_connect = True
+                    elif fn == "publish":
+                        topic = op.get("topic", "")
+                        val, rq, rs = client.publish(topic, op.get("payload", ""),
+                                                     qos=int(op.get("qos", 0)))
+                        if topic in _mqtt.IIoTGateway.CMD_TOPICS:
+                            did_command = True
+                    elif fn == "subscribe":
+                        val, rq, rs = client.subscribe(op.get("topic", "#"),
+                                                       qos=int(op.get("qos", 0)))
+                        did_subscribe = True
+                    else:
+                        raise ExecutionError(f"unknown mqtt op: {fn}")
+                    if rq:
+                        frames.append(("c2s", rq))
+                    if rs:
+                        frames.append(("s2c", rs))
+                    entry = {"fn": fn, "note": op.get("note", ""), "result": val}
+                    op_log.append(entry)
+                    records.append({"kind": "ot-protocol", "technique_id": None,
+                                    "payload": {"real": True, "protocol": "mqtt",
+                                                "op": fn, "request_hex": rq.hex() if rq else "",
+                                                "response_hex": rs.hex() if rs else "",
+                                                "result": val, "note": op.get("note", "")}})
+            gw.step(int(spec.get("settle_ticks", 10)))
+        finally:
+            broker.stop()
+        final = gw.snapshot()
+        for tech in module.get("technique_ids", []):
+            records.append({"kind": "ttp-exec", "technique_id": tech,
+                            "payload": {"real": True, "adapter": "mqtt-sim", "protocol": "mqtt",
+                                        "module": module["id"], "source": source, "ops": len(ops)}})
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final if baseline.get(k) != final.get(k)}
+        records.append({"kind": "ot-process-state", "technique_id": None,
+                        "payload": {"real": True, "baseline": baseline, "final": final,
+                                    "changed": deltas,
+                                    "alarm": bool(final.get("high_level_alarm") or final.get("low_level_alarm"))}})
+        if did_command and not authorized:
+            records.append({"kind": "detection-signal", "technique_id": "T0855",
+                            "payload": {"real": True, "severity": "high",
+                                        "signal": "unauthorized MQTT command publish to an actuator topic",
+                                        "source": source, "anonymous": did_anon_connect}})
+        elif did_anon_connect and not authorized:
+            records.append({"kind": "detection-signal", "technique_id": "T0861",
+                            "payload": {"real": True, "severity": "medium",
+                                        "signal": "anonymous MQTT connection accepted (broker misconfiguration)",
+                                        "source": source, "subscribed": did_subscribe}})
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_mqtt.MQTT_PORT)
+            records.append({"kind": "ot-capture", "technique_id": None,
+                            "payload": {"real": True, "format": "pcap", "protocol": "mqtt",
+                                        "frames": len(frames), "filename": f"{module['id']}.pcap",
+                                        "pcap_b64": base64.b64encode(cap).decode()}})
+        if final.get("high_level_alarm") or final.get("low_level_alarm"):
+            outcome = "alarm tripped"
+        elif did_command:
+            outcome = "actuator command injected over MQTT"
+        else:
+            outcome = "no process change"
+        return ExecutionResult(real=True, records=records,
+                               summary={"real": True, "adapter": "mqtt-sim", "protocol": "mqtt",
+                                        "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                                        "process_outcome": outcome, "changed": deltas})
+
+
+class OpcUaSimAdapter:
+    """Run an OT/IIoT module as a REAL OPC-UA binary exchange against a simulated
+    server left on SecurityPolicy None (anonymous). The module opens a channel
+    with no credentials and Reads the address space or Writes a command node;
+    the Write moves the pump-station process. Every byte is captured as OPC-UA."""
+
+    real = True
+    _VT = {"bool": _opcua.VT_BOOLEAN, "int": _opcua.VT_INT32,
+           "float": _opcua.VT_FLOAT, "string": _opcua.VT_STRING}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("scada", "operator", "historian")
+        require_auth = bool(spec.get("require_auth", False))
+        space = _opcua.PumpStationAddressSpace()
+        server = _opcua.OpcUaServer(space, require_auth=require_auth)
+        host, port = server.start()
+        baseline = space.snapshot()
+        records, op_log = [], []
+        did_write = did_read = False
+        client = _opcua.OpcUaClient(host, port)
+        try:
+            with client:
+                for op in ops:
+                    fn = op.get("fn")
+                    if fn == "read":
+                        val, rq, rs = client.read(op.get("nodes") or ["Tank/Level"])
+                        did_read = True
+                    elif fn == "write":
+                        tid = self._VT.get((op.get("type") or "bool").lower(), _opcua.VT_BOOLEAN)
+                        val, rq, rs = client.write(op.get("node", "Pump/Run"), tid, op.get("value"))
+                        did_write = True
+                    else:
+                        raise ExecutionError(f"unknown opcua op: {fn}")
+                    op_log.append({"fn": fn, "note": op.get("note", ""), "result": val})
+                    records.append({"kind": "ot-protocol", "technique_id": None,
+                                    "payload": {"real": True, "protocol": "opcua",
+                                                "op": fn, "request_hex": rq.hex(),
+                                                "response_hex": rs.hex(), "result": val,
+                                                "note": op.get("note", "")}})
+            space.step(int(spec.get("settle_ticks", 10)))
+        finally:
+            server.stop()
+        final = space.snapshot()
+        frames = list(client.frames)
+        for tech in module.get("technique_ids", []):
+            records.append({"kind": "ttp-exec", "technique_id": tech,
+                            "payload": {"real": True, "adapter": "opcua-sim", "protocol": "opcua",
+                                        "module": module["id"], "source": source,
+                                        "security_policy": "None", "ops": len(ops)}})
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final if baseline.get(k) != final.get(k)}
+        records.append({"kind": "ot-process-state", "technique_id": None,
+                        "payload": {"real": True, "baseline": baseline, "final": final,
+                                    "changed": deltas,
+                                    "alarm": bool(final.get("high_level_alarm") or final.get("low_level_alarm"))}})
+        if did_write and not authorized:
+            records.append({"kind": "detection-signal", "technique_id": "T0855",
+                            "payload": {"real": True, "severity": "high",
+                                        "signal": "unauthenticated OPC-UA Write to a command node (SecurityPolicy None)",
+                                        "source": source, "writes": [o["result"] for o in op_log if o["fn"] == "write"]}})
+        elif did_read and not authorized:
+            records.append({"kind": "detection-signal", "technique_id": "T0861",
+                            "payload": {"real": True, "severity": "medium",
+                                        "signal": "OPC-UA address-space enumeration over an unauthenticated channel",
+                                        "source": source}})
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_opcua.OPCUA_PORT)
+            records.append({"kind": "ot-capture", "technique_id": None,
+                            "payload": {"real": True, "format": "pcap", "protocol": "opcua",
+                                        "frames": len(frames), "filename": f"{module['id']}.pcap",
+                                        "pcap_b64": base64.b64encode(cap).decode()}})
+        if final.get("high_level_alarm") or final.get("low_level_alarm"):
+            outcome = "alarm tripped"
+        elif did_write:
+            outcome = "command node written over unauthenticated OPC-UA"
+        else:
+            outcome = "no process change"
+        return ExecutionResult(real=True, records=records,
+                               summary={"real": True, "adapter": "opcua-sim", "protocol": "opcua",
+                                        "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                                        "process_outcome": outcome, "changed": deltas})
+
+
+class CcsdsSimAdapter:
+    """Run a space-segment module as REAL CCSDS Space Packet telecommanding
+    against a simulated spacecraft bus. The module uplinks telecommands over an
+    unauthenticated link (the field reality); leaving safe mode, firing a
+    thruster, or powering off the payload moves real bus state. Captured as
+    CCSDS space packets."""
+
+    real = True
+    _DANGEROUS = {_ccsds.TC_EXIT_SAFE, _ccsds.TC_FIRE_THRUSTER, _ccsds.TC_PAYLOAD_OFF}
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("moc", "ground-segment", "operator")
+        require_auth = bool(spec.get("require_auth", False))
+        bus = _ccsds.SpacecraftBus()
+        server = _ccsds.SpacecraftServer(bus, require_auth=require_auth)
+        host, port = server.start()
+        baseline = bus.snapshot()
+        records, frames, op_log = [], [], []
+        did_dangerous = did_command = False
+        try:
+            with _ccsds.GroundStation(host, port) as g:
+                for op in ops:
+                    if op.get("fn") != "command":
+                        raise ExecutionError(f"unknown ccsds op: {op.get('fn')}")
+                    apid = int(op.get("apid", _ccsds.APID_CDH))
+                    opcode = int(op.get("opcode", _ccsds.TC_NOOP))
+                    val, rq, rs = g.command(apid, opcode)
+                    did_command = True
+                    if opcode in self._DANGEROUS:
+                        did_dangerous = True
+                    frames.append(("c2s", rq))
+                    frames.append(("s2c", rs))
+                    op_log.append({"fn": "command", "apid": apid, "opcode": opcode,
+                                   "note": op.get("note", ""), "result": val})
+                    records.append({"kind": "ot-protocol", "technique_id": None,
+                                    "payload": {"real": True, "protocol": "ccsds",
+                                                "apid": apid, "opcode": opcode,
+                                                "request_hex": rq.hex(), "response_hex": rs.hex(),
+                                                "result": val, "note": op.get("note", "")}})
+        finally:
+            server.stop()
+        final = bus.snapshot()
+        for tech in module.get("technique_ids", []):
+            records.append({"kind": "ttp-exec", "technique_id": tech,
+                            "payload": {"real": True, "adapter": "ccsds-sim", "protocol": "ccsds",
+                                        "module": module["id"], "source": source, "ops": len(ops)}})
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final if baseline.get(k) != final.get(k)}
+        records.append({"kind": "ot-process-state", "technique_id": None,
+                        "payload": {"real": True, "baseline": baseline, "final": final,
+                                    "changed": deltas,
+                                    "alarm": bool(final.get("loss_of_attitude") or final.get("loss_of_mission"))}})
+        if did_dangerous and not authorized:
+            records.append({"kind": "detection-signal", "technique_id": "T0855",
+                            "payload": {"real": True, "severity": "high",
+                                        "signal": "unauthenticated CCSDS telecommand injection (safe-mode/thruster/payload)",
+                                        "source": source}})
+        elif did_command and not authorized:
+            records.append({"kind": "detection-signal", "technique_id": "T0861",
+                            "payload": {"real": True, "severity": "medium",
+                                        "signal": "CCSDS telecommand from an unauthorized ground station",
+                                        "source": source}})
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_ccsds.CCSDS_PORT)
+            records.append({"kind": "ot-capture", "technique_id": None,
+                            "payload": {"real": True, "format": "pcap", "protocol": "ccsds",
+                                        "frames": len(frames), "filename": f"{module['id']}.pcap",
+                                        "pcap_b64": base64.b64encode(cap).decode()}})
+        if final.get("loss_of_mission"):
+            outcome = "loss of mission (payload powered off)"
+        elif final.get("loss_of_attitude"):
+            outcome = "loss of attitude control"
+        elif final.get("safe_mode") != baseline.get("safe_mode"):
+            outcome = "spacecraft left safe mode"
+        else:
+            outcome = "no state change"
+        return ExecutionResult(real=True, records=records,
+                               summary={"real": True, "adapter": "ccsds-sim", "protocol": "ccsds",
+                                        "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                                        "process_outcome": outcome, "changed": deltas})
+
+
+class MavlinkSimAdapter:
+    """Run a UAV module as REAL MAVLink command injection against a simulated
+    autopilot. The link is unauthenticated (the field reality); an injected
+    COMMAND_LONG (arm/disarm, mode change, land) moves the airframe - disarming
+    in flight loses it. Captured as MAVLink frames."""
+
+    real = True
+
+    def run(self, module: dict, inputs: dict, timeout: int) -> ExecutionResult:
+        spec = module.get("execution") or {}
+        ops = spec.get("ops") or []
+        source = (spec.get("source") or "attacker").lower()
+        authorized = source in ("gcs", "operator", "pilot")
+        require_auth = bool(spec.get("require_auth", False))
+        af = _mavlink.Airframe(armed=bool(spec.get("start_armed", True)),
+                               in_air=bool(spec.get("start_in_air", True)))
+        server = _mavlink.AutopilotServer(af, require_auth=require_auth)
+        host, port = server.start()
+        baseline = af.snapshot()
+        records, frames, op_log = [], [], []
+        did_command = False
+        try:
+            with _mavlink.GroundControl(host, port) as gc:
+                for op in ops:
+                    fn = op.get("fn")
+                    if fn == "heartbeat":
+                        val, rq, rs = gc.heartbeat()
+                    elif fn == "arm":
+                        val, rq, rs = gc.arm(arm=bool(op.get("arm", True)))
+                        did_command = True
+                    elif fn == "disarm":
+                        val, rq, rs = gc.disarm()
+                        did_command = True
+                    elif fn == "land":
+                        val, rq, rs = gc.land()
+                        did_command = True
+                    elif fn == "command":
+                        val, rq, rs = gc.command_long(int(op.get("command", 0)),
+                                                      params=tuple(op.get("params", (0,) * 7)))
+                        did_command = True
+                    else:
+                        raise ExecutionError(f"unknown mavlink op: {fn}")
+                    if rq:
+                        frames.append(("c2s", rq))
+                    if rs:
+                        frames.append(("s2c", rs))
+                    op_log.append({"fn": fn, "note": op.get("note", ""), "result": val})
+                    records.append({"kind": "ot-protocol", "technique_id": None,
+                                    "payload": {"real": True, "protocol": "mavlink",
+                                                "op": fn, "request_hex": rq.hex() if rq else "",
+                                                "response_hex": rs.hex() if rs else "",
+                                                "result": val, "note": op.get("note", "")}})
+        finally:
+            server.stop()
+        final = af.snapshot()
+        for tech in module.get("technique_ids", []):
+            records.append({"kind": "ttp-exec", "technique_id": tech,
+                            "payload": {"real": True, "adapter": "mavlink-sim", "protocol": "mavlink",
+                                        "module": module["id"], "source": source, "ops": len(ops)}})
+        deltas = {k: [baseline.get(k), final.get(k)] for k in final if baseline.get(k) != final.get(k)}
+        records.append({"kind": "ot-process-state", "technique_id": None,
+                        "payload": {"real": True, "baseline": baseline, "final": final,
+                                    "changed": deltas, "alarm": bool(final.get("loss_of_airframe"))}})
+        if did_command and not authorized:
+            records.append({"kind": "detection-signal", "technique_id": "T0855",
+                            "payload": {"real": True, "severity": "high",
+                                        "signal": "unauthenticated MAVLink command injection (arm/disarm/mode)",
+                                        "source": source}})
+        if frames:
+            cap = _pcap.write_pcap(frames, server_port=_mavlink.MAVLINK_PORT)
+            records.append({"kind": "ot-capture", "technique_id": None,
+                            "payload": {"real": True, "format": "pcap", "protocol": "mavlink",
+                                        "frames": len(frames), "filename": f"{module['id']}.pcap",
+                                        "pcap_b64": base64.b64encode(cap).decode()}})
+        if final.get("loss_of_airframe"):
+            outcome = "loss of airframe (disarmed in flight)"
+        elif final.get("mode") != baseline.get("mode"):
+            outcome = "flight mode changed by injected command"
+        elif final.get("armed") != baseline.get("armed"):
+            outcome = "arm state changed by injected command"
+        else:
+            outcome = "no airframe change"
+        return ExecutionResult(real=True, records=records,
+                               summary={"real": True, "adapter": "mavlink-sim", "protocol": "mavlink",
+                                        "ops": len(ops), "frames": len(frames), "authorized": authorized,
+                                        "process_outcome": outcome, "changed": deltas})
+
+
 def select_adapter(module: dict, *, docker_ok: bool | None = None):
     """Pick the real Docker adapter when the module opts in and Docker is up; the
     real Modbus/DNP3/IEC-104/IEC-61850 (GOOSE + MMS)/S7 simulators for OT modules
@@ -1022,6 +1380,14 @@ def select_adapter(module: dict, *, docker_ok: bool | None = None):
         return MmsSimAdapter()
     if spec.get("adapter") == "s7-sim":
         return S7SimAdapter()
+    if spec.get("adapter") == "mqtt-sim":
+        return MqttSimAdapter()
+    if spec.get("adapter") == "opcua-sim":
+        return OpcUaSimAdapter()
+    if spec.get("adapter") == "ccsds-sim":
+        return CcsdsSimAdapter()
+    if spec.get("adapter") == "mavlink-sim":
+        return MavlinkSimAdapter()
     if spec.get("adapter") == "docker":
         if docker_ok is None:
             docker_ok = docker_available()

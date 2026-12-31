@@ -57,12 +57,13 @@ def _cmd_gen_scenarios(args):
 def _cmd_seed_labs(args):
     """Populate the standing Practice Arena competition with generated labs."""
     from .db import connect
-    from . import labs
+    from . import dfir, labs
     svc = CyberRangeService(connect(args.db))
     res = svc.competitions.seed_practice_arena()
     state = "created" if res["created"] else "already populated"
     print(f"Practice Arena {res['id']}: {res['challenges']} labs ({state}).")
-    print(json.dumps(labs.lab_summary(), indent=2))
+    print(json.dumps({"catalog_labs": labs.lab_summary(),
+                      "dfir_labs": dfir.dfir_summary()}, indent=2))
 
 
 def _cmd_catalog(args):

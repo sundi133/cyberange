@@ -722,3 +722,49 @@ tr.me-row:hover { background: var(--accent-soft); }
 .sso-sep[hidden] { display: none; }
 .sso-btn { display: block; text-align: center; text-decoration: none; padding: 10px 16px; }
 .sso-btn[hidden] { display: none; }
+
+/* ---------------- Battlefield / digital-twin board (Phase 2) ---------- */
+.bf-panel { margin-bottom: 16px; }
+.bf-board {
+  margin: 10px 0 4px; border: 1px solid var(--border-soft);
+  border-radius: 12px; background:
+    radial-gradient(1200px 300px at 20% -10%, var(--accent-soft), transparent 60%),
+    var(--panel-2, #0c0f16);
+  overflow: hidden;
+}
+.bf-board svg { display: block; width: 100%; height: auto; }
+.bf-node text { font-family: var(--mono, ui-monospace, monospace); pointer-events: none; }
+.bf-pulse { animation: bf-pulse 1.6s ease-in-out infinite; }
+@keyframes bf-pulse { 0%,100% { opacity: 1; } 50% { opacity: .62; } }
+.bf-link { stroke-width: 2; fill: none; }
+.bf-normal   { stroke: var(--border, #475569); opacity: .55; }
+.bf-watch    { stroke: var(--accent, #7187FF); stroke-dasharray: 2 5; opacity: .7; }
+.bf-attack   { stroke: #ef4444; stroke-dasharray: 7 5; animation: bf-flow 0.8s linear infinite; }
+.bf-contained{ stroke: #16a34a; stroke-dasharray: 7 5; opacity: .85; }
+@keyframes bf-flow { to { stroke-dashoffset: -24; } }
+.bf-legend { margin-top: 8px; }
+.bf-sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px;
+  border: 1px solid rgba(255,255,255,.25); vertical-align: -1px; margin-right: 3px; }
+.bf-line-key { display: inline-block; width: 18px; height: 0; vertical-align: middle;
+  border-top: 2px dashed #ef4444; margin-right: 4px; }
+
+/* ---------------- SOC stack sub-panels (Phase 5) --------------------- */
+.soc-sub { padding: 8px 0; border-top: 1px solid var(--border-soft); }
+.soc-sub:first-child { border-top: 0; }
+.soc-sub-h { font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+table.mini { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.mini th { text-align: left; font-weight: 600; color: var(--text-faint);
+  padding: 2px 6px 4px 0; font-size: 11px; }
+table.mini td { padding: 3px 6px 3px 0; border-top: 1px solid var(--border-soft);
+  vertical-align: top; }
+.mini-list { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; }
+.mini-list li { padding: 3px 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* ---------------- DFIR labs catalogue (Phase 4) --------------------- */
+.dfir-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.dfir-card { border: 1px solid var(--border-soft); border-radius: 12px; padding: 14px; background: var(--panel); }
+.dfir-card h4 { margin: 0 0 6px; font-size: 14px; }
+.dfir-card .artefact { white-space: pre-wrap; font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px; background: var(--panel-2, #0c0f16); border: 1px solid var(--border-soft);
+  border-radius: 8px; padding: 8px; margin: 8px 0 0; max-height: 220px; overflow: auto; }
+.dfir-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }

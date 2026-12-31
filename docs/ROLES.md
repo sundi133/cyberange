@@ -7,7 +7,7 @@ user can do. The live matrix is served at `GET /api/roles` and rendered under
 
 ## What each role can do - step by step
 
-### `admin` - Platform administrator (20 permissions)
+### `admin` - Platform administrator (30 permissions)
 Full control plane.
 1. Provision and manage user accounts (create, enable, disable).
 2. Manage VM/OCI images.
@@ -18,7 +18,7 @@ Full control plane.
 6. Publish injects and **override scores** (audited).
 7. Read the audit ledger and trigger emergency pause/kill controls.
 
-### `instructor` - Exercise delivery (11 permissions)
+### `instructor` - Exercise delivery (20 permissions)
 1. Create ranges and drive the full lifecycle (provision → start → reset → …).
 2. Launch exercises.
 3. Publish instructor injects during a run.
@@ -29,45 +29,49 @@ Full control plane.
 7. **Cannot** manage users, manage images, or release a quarantined range -
    those are admin-only.
 
-### `red` - Attacker (8 permissions)
+### `red` - Attacker (11 permissions)
 1. Participate in an assigned exercise.
 2. Execute **S0/S1** behavior modules - **S2 is blocked** for red.
 3. Submit evidence of the attack path.
 4. Read the catalog, modules, ranges, and reports.
 5. **Cannot** create ranges, publish injects, or score.
 
-### `blue` - Defender (8 permissions)
+### `blue` - Defender (12 permissions)
 1. Participate in an assigned exercise.
 2. Submit evidence (alerts triaged, containment taken).
-3. Read the catalog, ranges, **scoring detail**, and reports.
-4. **Cannot** execute attacker modules, create ranges, inject, or override
+3. Run **SOAR** response playbooks and manage the **IOC store** (`soar:respond`);
+   see the live SOC stack (SOAR MTTR, NDR, IOC hunt) and the battlefield.
+4. Read the catalog, ranges, **scoring detail**, and reports.
+5. **Cannot** execute attacker modules, create ranges, inject, or override
    scores.
 
-### `purple` - Replay & tuning (8 permissions)
+### `purple` - Replay & tuning (12 permissions)
 1. Participate in the shared exercise.
 2. Execute modules for **deterministic replay** against updated controls.
-3. View scoring detail and reports.
-4. Coordinates detection improvement measured as baseline → replay (never
+3. Run **SOAR** response playbooks and manage the **IOC store** (`soar:respond`).
+4. View scoring detail and reports.
+5. Coordinates detection improvement measured as baseline → replay (never
    win/lose).
 
-### `yellow` - Builder (developers / sysadmins)
+### `yellow` - Builder (developers / sysadmins) (13 permissions)
 1. Stand up and **harden** the environment the other teams exercise in.
 2. Create ranges, drive the lifecycle, and **author or adjust scenarios**.
 3. Submit build evidence and read reports.
 4. **Cannot** launch attacker modules - yellow builds, it does not attack.
 
-### `green` - Detection / automation engineer
+### `green` - Detection / automation engineer (13 permissions)
 1. Participate in the shared exercise and **replay** techniques.
 2. Build and tune detections (the automation counterpart to purple).
-3. View scoring detail and reports.
-4. Bridges blue and yellow: turns findings into durable detections.
+3. Run **SOAR** response playbooks and manage the **IOC store** (`soar:respond`).
+4. View scoring detail and reports.
+5. Bridges blue and yellow: turns findings into durable detections.
 
-### `solo` - Guided single learner (8 permissions)
+### `solo` - Guided single learner (13 permissions)
 1. Runs both attacker and defender phases in one timeline.
 2. Participate, execute modules, and submit evidence.
 3. Read reports.
 
-### `security_leader` - Read-only oversight (5 permissions)
+### `security_leader` - Read-only oversight (7 permissions)
 1. View the catalog, ranges, exercises, scoring, and reports to assess
    readiness.
 2. **Cannot change any state** - purely observational.

@@ -148,6 +148,34 @@ CREATE TABLE IF NOT EXISTS notification_reads (
     PRIMARY KEY (notification_id, username)
 );
 
+CREATE TABLE IF NOT EXISTS iocs (
+    id {AUTOPK},
+    ioc_type TEXT NOT NULL,
+    value TEXT NOT NULL,
+    source TEXT,
+    severity TEXT,
+    technique_id TEXT,
+    exercise_id TEXT,
+    tags TEXT,
+    description TEXT,
+    added_by TEXT,
+    ts_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS soar_runs (
+    id {AUTOPK},
+    exercise_id TEXT NOT NULL,
+    playbook_id TEXT NOT NULL,
+    trigger_detection TEXT,
+    technique_id TEXT,
+    severity TEXT,
+    actions TEXT,
+    mttr_s REAL,
+    status TEXT NOT NULL,
+    actor TEXT,
+    ts_utc TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS cohorts (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
